@@ -191,3 +191,157 @@ def test_mcp_search_and_backend_unreachable_error() -> None:
     assert down_resp is not None
     assert down_resp["result"]["isError"] is True
     assert "无法连接" in down_resp["result"]["content"][0]["text"]
+
+
+def test_mcp_search_anti_pollution_guardrails_and_overrides() -> None:
+    """验证 4 道防上下文污染闸门：去 draft、静音测试/文件夹空间、向量地板、附带 space_name。"""
+    spaces_payload = [
+        {"id": "sp-main", "name": "个人总知识库", "kind": "personal"},
+        {"id": "sp-agy", "name": "Agent · Antigravity", "kind": "project"},
+        {"id": "sp-test", "name": "Agent · NestiPetTest", "kind": "project"},
+        {"id": "sp-desk", "name": "文件夹 · 桌面", "kind": "project"},
+        {"id": "sp-latest", "name": "Latest Notes", "kind": "project"},
+    ]
+    raw_results = [
+        {
+            "item_id": "k-good-vec",
+            "title": "自媒体运营方案",
+            "space_id": "sp-agy",
+            "status": "active",
+            "channels": {"vector": 0.72},
+        },
+        {
+            "item_id": "k-good-fts",
+            "title": "主库关键词命中",
+            "space_id": None,
+            "status": "active",
+            "channels": {"fts": -1.2, "vector": 0.30},
+        },
+        {
+            "item_id": "k-latest-ok",
+            "title": "Latest 不是 Test",
+            "space_id": "sp-latest",
+            "status": "active",
+            "channels": {"vector": 0.65},
+        },
+        {
+            "item_id": "k-draft",
+            "title": "未审核草稿",
+            "space_id": "sp-agy",
+            "status": "draft",
+            "channels": {"vector": 0.85},
+        },
+        {
+            "item_id": "k-test-space",
+            "title": "桌宠测试 · 土豆与冰美式",
+            "space_id": "sp-test",
+            "status": "active",
+            "channels": {"vector": 0.88},
+        },
+        {
+            "item_id": "k-desktop-sentinel",
+            "title": "idea.sh 激活脚本",
+            "space_id": "sp-desk",
+            "status": "active",
+            "channels": {"vector": 0.80},
+        },
+        {
+            "item_id": "k-low-vec",
+            "title": "低相关凑数条目",
+            "space_id": "sp-agy",
+            "status": "active",
+            "channels": {"vector": 0.42},
+        },
+    ]
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/api/spaces":
+            return httpx.Response(200, json=spaces_payload)
+        if req.url.path == "/api/search":
+            req_space = req.url.params.get("space_id")
+            items = (
+                [r for r in raw_results if r["space_id"] == req_space]
+                if req_space
+                else raw_results
+            )
+            return httpx.Response(
+                200,
+                json={
+                    "query": req.url.params["query"],
+                    "mode": "hybrid",
+                    "count": len(items),
+                    "embed_capability": "supported",
+                    "results": items,
+                },
+            )
+        return httpx.Response(404)
+
+    server = _make_server(handler)
+
+    # 1. 默认全局检索：4 道闸门全部生效
+    resp = server.handle_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 20,
+            "method": "tools/call",
+            "params": {
+                "name": "explainlab_search_knowledge",
+                "arguments": {"query": "自媒体"},
+            },
+        }
+    )
+    assert resp is not None
+    assert resp["result"]["isError"] is False
+    payload = json.loads(resp["result"]["content"][0]["text"])
+    assert [r["item_id"] for r in payload["results"]] == [
+        "k-good-vec",
+        "k-good-fts",
+        "k-latest-ok",
+    ]
+    assert payload["count"] == 3
+    assert payload["results"][0]["space_name"] == "Agent · Antigravity"
+    assert payload["results"][1]["space_name"] == "个人总知识库"
+    assert payload["results"][2]["space_name"] == "Latest Notes"
+    assert payload["guardrails"]["filtered_out"] == {
+        "draft_or_archived": 1,
+        "muted_space": 2,
+        "low_vector_score": 1,
+    }
+
+    # 2. 显式指定测试空间 space_id 时，不被静音过滤
+    explicit_resp = server.handle_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 21,
+            "method": "tools/call",
+            "params": {
+                "name": "explainlab_search_knowledge",
+                "arguments": {"query": "冰美式", "space_id": "sp-test"},
+            },
+        }
+    )
+    assert explicit_resp is not None
+    explicit_payload = json.loads(explicit_resp["result"]["content"][0]["text"])
+    assert [r["item_id"] for r in explicit_payload["results"]] == ["k-test-space"]
+    assert explicit_payload["results"][0]["space_name"] == "Agent · NestiPetTest"
+
+    # 3. 显式放开全部闸门时，可召回草稿、静音空间与低分向量
+    open_resp = server.handle_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 22,
+            "method": "tools/call",
+            "params": {
+                "name": "explainlab_search_knowledge",
+                "arguments": {
+                    "query": "自媒体",
+                    "include_drafts": True,
+                    "include_muted_spaces": True,
+                    "min_vector_score": 0.0,
+                },
+            },
+        }
+    )
+    assert open_resp is not None
+    open_payload = json.loads(open_resp["result"]["content"][0]["text"])
+    assert open_payload["count"] == len(raw_results)
