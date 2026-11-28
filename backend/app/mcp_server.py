@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from typing import Any
 
@@ -25,10 +26,32 @@ import httpx
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_INFO = {
     "name": "explainlab-mcp",
-    "version": "1.0.0",
+    "version": "1.1.0",
 }
 
 DEFAULT_API_URL = "http://127.0.0.1:8000"
+DEFAULT_MIN_VECTOR_SCORE = 0.55
+
+_MUTED_SPACE_PREFIXES = ("文件夹 ·", "folder ·")
+_MUTED_SPACE_ZH_KEYWORDS = ("测试", "沙箱", "临时")
+_MUTED_SPACE_EN_RE = re.compile(
+    r"(?:^|[^a-z])(?:test|sandbox)(?:$|[^a-z])",
+    re.IGNORECASE,
+)
+_MUTED_SPACE_CAMEL_RE = re.compile(r"[a-z](?:Test|Sandbox)(?:$|[^a-z])")
+
+
+def _is_muted_space_name(name: str) -> bool:
+    """判断空间是否为默认静音空间（文件夹哨兵 / 测试 / 沙箱 / 临时空间）。"""
+    clean = name.strip()
+    if not clean:
+        return False
+    lower = clean.lower()
+    if any(lower.startswith(prefix) for prefix in _MUTED_SPACE_PREFIXES):
+        return True
+    if any(kw in clean for kw in _MUTED_SPACE_ZH_KEYWORDS):
+        return True
+    return bool(_MUTED_SPACE_EN_RE.search(clean) or _MUTED_SPACE_CAMEL_RE.search(clean))
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -65,7 +88,8 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "explainlab_search_knowledge",
         "description": (
-            "在用户的 ExplainLab 知识库中执行混合检索（全文 + 语义向量）。"
+            "在用户的 ExplainLab 知识库中执行混合检索（全文 + 语义向量），默认开启防上下文污染闸门"
+            "（仅召回 active 生效记忆、排除测试/文件夹哨兵空间、过滤低相关纯向量结果，并附带 space_name）。"
             "建议在回答技术问题或开始新任务前先调用，复用用户已沉淀的知识。"
         ),
         "inputSchema": {
@@ -83,6 +107,20 @@ TOOLS: list[dict[str, Any]] = [
                     "minimum": 1,
                     "maximum": 30,
                     "description": "返回条数上限，默认 8",
+                },
+                "include_drafts": {
+                    "type": "boolean",
+                    "description": "是否包含未审核草稿（draft）；默认 false，仅召回已生效（active）记忆以防污染",
+                },
+                "include_muted_spaces": {
+                    "type": "boolean",
+                    "description": "是否包含测试空间（*Test/测试/沙箱）与文件夹哨兵空间；默认 false（显式传 space_id 时不受此限）",
+                },
+                "min_vector_score": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "纯向量召回的最低相似度阈值，默认 0.55；低于阈值且全文未命中关键词的结果将被过滤",
                 },
             },
             "required": ["query"],
@@ -418,6 +456,105 @@ class ExplainLabMCPServer:
         )
         return created_space
 
+    def _fetch_space_map(self) -> dict[str, str]:
+        """获取 {space_id: space_name} 映射；后端不支持或失败时优雅回退空映射。"""
+        try:
+            _, spaces = self._request("GET", "/api/spaces")
+        except ExplainLabBackendError:
+            return {}
+        if not isinstance(spaces, list):
+            return {}
+        return {
+            sp["id"]: sp["name"]
+            for sp in spaces
+            if isinstance(sp, dict)
+            and isinstance(sp.get("id"), str)
+            and isinstance(sp.get("name"), str)
+        }
+
+    def _search_knowledge(self, args: dict[str, Any]) -> Any:
+        """执行带 4 道防上下文污染闸门的 MCP 知识检索。"""
+        limit = max(1, min(int(args.get("limit") or 8), 30))
+        explicit_space_id = args.get("space_id")
+        include_drafts = bool(args.get("include_drafts", False))
+        include_muted_spaces = bool(args.get("include_muted_spaces", False))
+        raw_min_score = args.get("min_vector_score")
+        min_vector_score = (
+            float(raw_min_score) if raw_min_score is not None else DEFAULT_MIN_VECTOR_SCORE
+        )
+
+        # 放大后端候选集，避免有效 active 记忆被前置的 draft/测试空间挤出 top-K
+        fetch_limit = min(max(limit * 3, 24), 100)
+        params: dict[str, Any] = {"query": args["query"], "limit": fetch_limit}
+        if explicit_space_id:
+            params["space_id"] = explicit_space_id
+        if args.get("mode"):
+            params["mode"] = args["mode"]
+
+        _, data = self._request("GET", "/api/search", params=params)
+        if not isinstance(data, dict) or not isinstance(data.get("results"), list):
+            return data
+
+        space_map = self._fetch_space_map()
+        filtered_out = {
+            "draft_or_archived": 0,
+            "muted_space": 0,
+            "low_vector_score": 0,
+        }
+        kept: list[dict[str, Any]] = []
+
+        for hit in data["results"]:
+            if not isinstance(hit, dict):
+                continue
+
+            status = hit.get("status")
+            if status == "archived" or (
+                not include_drafts and status is not None and status != "active"
+            ):
+                filtered_out["draft_or_archived"] += 1
+                continue
+
+            hit_space_id = hit.get("space_id")
+            if hit_space_id is None:
+                space_name = "个人总知识库"
+            else:
+                space_name = space_map.get(str(hit_space_id), "未知空间")
+
+            if (
+                not explicit_space_id
+                and not include_muted_spaces
+                and _is_muted_space_name(space_name)
+            ):
+                filtered_out["muted_space"] += 1
+                continue
+
+            channels = hit.get("channels")
+            if (
+                isinstance(channels, dict)
+                and "fts" not in channels
+                and "vector" in channels
+                and float(channels["vector"]) < min_vector_score
+            ):
+                filtered_out["low_vector_score"] += 1
+                continue
+
+            enriched = dict(hit)
+            enriched["space_name"] = space_name
+            kept.append(enriched)
+            if len(kept) >= limit:
+                break
+
+        result = dict(data)
+        result["results"] = kept
+        result["count"] = len(kept)
+        result["guardrails"] = {
+            "include_drafts": include_drafts,
+            "include_muted_spaces": include_muted_spaces,
+            "min_vector_score": min_vector_score,
+            "filtered_out": filtered_out,
+        }
+        return result
+
     def _call_tool(self, name: str, args: dict[str, Any]) -> Any:
         if name == "explainlab_health":
             _, data = self._request("GET", "/api/health")
@@ -439,14 +576,7 @@ class ExplainLabMCPServer:
             return data
 
         if name == "explainlab_search_knowledge":
-            params: dict[str, Any] = {"query": args["query"]}
-            if args.get("space_id"):
-                params["space_id"] = args["space_id"]
-            if args.get("mode"):
-                params["mode"] = args["mode"]
-            params["limit"] = int(args.get("limit") or 8)
-            _, data = self._request("GET", "/api/search", params=params)
-            return data
+            return self._search_knowledge(args)
 
         if name == "explainlab_list_knowledge":
             params = {}
