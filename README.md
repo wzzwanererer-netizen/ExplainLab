@@ -33,6 +33,7 @@
 1. **多 Agent 统一记忆外脑（支持 22 款主流 AI 助手 + MCP 共享记忆）**
    - 内置标准 MCP Server（JSON-RPC 2.0 over stdio），支持一键接入 **Antigravity、Claude Code、Cursor、Codex、Trae CN、CodeBuddy、WorkBuddy、Qoder、Kimi、QwenWork、DSH、OpenCode、GitHub Copilot** 等主流助手；
    - 每个外部 Agent 自动拥有独立副库（`Agent · xxx`），与个人主知识库隔离，同时支持 **自动对话吸尘**、**自选对话精炼入库** 与 **跨 Agent 只读无缝接力**（零污染知识库）；
+   - **MCP 防上下文污染 4 道闸门**：`explainlab_search_knowledge` 默认仅召回 `active` 生效记忆、自动静音测试空间（`*Test/测试/沙箱`）与文件夹哨兵空间、设置纯向量相关性地板（默认 `0.55`，拒绝硬凑 Top-K），并在结果中附带 `space_name` 与 `guardrails.filtered_out` 透明过滤统计，彻底防止多 Agent 串戏；
    - **任务完成临时悬浮弹窗**：AI 助手完成任务后右下角自动滑出透明悬浮窗询问是否入库，不抢焦点、不点 12 秒自动消失。
 
 2. **全局快捷键「一键闪记」（`Alt + Shift + Space`） & 网址一键剪藏**
