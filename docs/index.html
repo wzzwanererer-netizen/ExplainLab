@@ -842,6 +842,7 @@
           "<strong>独立副库防串台</strong>：每个接入的 Agent（Claude / Cursor / Codex / 大肥鱼）自动分配专属副库，互不污染。",
           "<strong>跨工具只读接力</strong>：新助手通过 MCP 只读原会话，不往主知识库灌垃圾日志。",
           "<strong>本地混合检索</strong>：SQLite FTS5 全文 + 向量 RRF 融合排序，毫秒级精准召回。",
+          "<strong>4 道防上下文污染闸门</strong>：MCP 检索默认只召回 active 正式记忆、自动静音测试/文件夹哨兵空间、向量相似度低于 0.55 拒绝硬凑 Top-K，并附带 space_name 防串戏。",
         ],
         svg: {
           bot: "大肥鱼 / MCP Bot",
@@ -853,7 +854,7 @@
           o3t: "多色知识星图",
           o3s: "自动发现隐性关联",
         },
-        band2L: "<strong>02 //</strong> FIELD CAPABILITIES · 每天真正用得上的 4 个硬功能",
+        band2L: "<strong>02 //</strong> FIELD CAPABILITIES · 每天真正用得上的 5 个硬功能",
         band2R: "点击左侧条目查看对应交互场景",
         feats: [
           {
@@ -918,6 +919,20 @@
               <div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);font-size:12px;color:var(--muted)">同样支持直接写灵感、Ctrl+V 粘贴剪贴板截图（自动上传为知识附件）。</div>
             `,
           },
+          {
+            num: "05",
+            name: "MCP 防上下文污染（4 道 RAG 闸门）",
+            sub: "默认过滤未审核草稿、自动静音测试/文件夹哨兵空间、拦截低相关凑数向量，彻底杜绝跨 Agent 串戏。",
+            title: "RAG ANTI-POLLUTION // MCP 4-GATE GUARDRAILS",
+            right: "min_vector ≥ 0.55",
+            html: `
+              <div class="mock-kv"><span>Gate 01 · 状态分层（仅 active 生效记忆）</span><span style="color:var(--signal)">已拦截 8 条 draft</span></div>
+              <div class="mock-kv"><span>Gate 02 · 自动静音测试 &amp; 文件夹哨兵空间</span><span style="color:var(--signal)">已拦截 2 条测试记忆</span></div>
+              <div class="mock-kv"><span>Gate 03 · 向量相关性地板（&lt; 0.55 宁缺毋滥）</span><span style="color:var(--signal)">已拦截 12 条凑数项</span></div>
+              <div class="mock-kv"><span>Gate 04 · 附带 space_name 溯源标签</span><span style="color:var(--ok)">✓ 精准返回 2 条高相关记忆</span></div>
+              <div style="margin-top:12px;font-family:var(--mono);font-size:11px;color:var(--muted)">需排查草稿或测试空间时，可显式传 space_id 或 include_drafts=true 放行。</div>
+            `,
+          },
         ],
         band3L: "<strong>03 //</strong> DOWNLOAD &amp; INSTALL · 全平台获取（Windows / macOS / Linux）",
         band3R: "RELEASE v3.0.0 · 永久开源免费",
@@ -965,6 +980,7 @@
         specs: [
           ["数据存储", "100% 本地 SQLite + FTS5（可选 PostgreSQL）"],
           ["外部 Agent 协议", "标准 MCP Server (JSON-RPC 2.0 over stdio)"],
+          ["检索防污染闸门", "active 分层 · 测试/哨兵空间静音 · 向量地板 0.55 · space_name"],
           ["模型兼容", "DeepSeek / 通义 / 智谱 / Kimi / SiliconFlow / 免费离线 Ollama"],
           ["隐私边界", "零官方云端服务器 · 密钥仅存本机 .env · 自动脱敏"],
           ["扩展能力", "Theme Studio 2.0（6 套内置皮肤 + AI 造皮肤 + JSON 插件）"],
@@ -1057,6 +1073,7 @@
           "<strong>Isolated Agent Spaces</strong>: Every connected agent gets its own dedicated sub-space — no cross-contamination.",
           "<strong>Read-Only Session Handoff</strong>: New agents read prior sessions on demand without dumping noise into your KB.",
           "<strong>Local Hybrid Retrieval</strong>: SQLite FTS5 full-text + vector RRF fusion, millisecond recall even offline.",
+          "<strong>4-Gate RAG Anti-Pollution</strong>: MCP search defaults to active-only memories, auto-mutes test &amp; folder-sentinel spaces, enforces a 0.55 vector score floor, and attaches space_name to prevent context bleed.",
         ],
         svg: {
           bot: "Chat Bots / MCP",
@@ -1068,7 +1085,7 @@
           o3t: "Knowledge Graph",
           o3s: "Auto-linked insights",
         },
-        band2L: "<strong>02 //</strong> FIELD CAPABILITIES · 4 TOOLS YOU ACTUALLY USE DAILY",
+        band2L: "<strong>02 //</strong> FIELD CAPABILITIES · 5 TOOLS YOU ACTUALLY USE DAILY",
         band2R: "CLICK ANY ROW TO INSPECT LIVE UI",
         feats: [
           {
@@ -1133,6 +1150,20 @@
               <div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);font-size:12px;color:var(--muted)">Also supports instant notes and Ctrl+V clipboard screenshots attached directly to the card.</div>
             `,
           },
+          {
+            num: "05",
+            name: "MCP Anti-Pollution Guardrails (4-Gate RAG)",
+            sub: "Filters unreviewed drafts, auto-mutes test & folder-sentinel spaces, and drops low-similarity vector fillers.",
+            title: "RAG ANTI-POLLUTION // MCP 4-GATE GUARDRAILS",
+            right: "min_vector ≥ 0.55",
+            html: `
+              <div class="mock-kv"><span>Gate 01 · Active-only memory recall</span><span style="color:var(--signal)">Filtered 8 drafts</span></div>
+              <div class="mock-kv"><span>Gate 02 · Auto-mute test &amp; folder spaces</span><span style="color:var(--signal)">Filtered 2 test hits</span></div>
+              <div class="mock-kv"><span>Gate 03 · Vector score floor (&lt; 0.55 dropped)</span><span style="color:var(--signal)">Filtered 12 fillers</span></div>
+              <div class="mock-kv"><span>Gate 04 · space_name provenance tag</span><span style="color:var(--ok)">✓ 2 clean active hits</span></div>
+              <div style="margin-top:12px;font-family:var(--mono);font-size:11px;color:var(--muted)">Pass explicit space_id or include_drafts=true whenever you intentionally inspect drafts or test spaces.</div>
+            `,
+          },
         ],
         band3L: "<strong>03 //</strong> DOWNLOAD &amp; INSTALL (WINDOWS / MACOS / LINUX)",
         band3R: "RELEASE v3.0.0 · FREE FOREVER",
@@ -1180,6 +1211,7 @@
         specs: [
           ["Storage Engine", "100% Local SQLite + FTS5 (PostgreSQL supported)"],
           ["Agent Protocol", "Standard MCP Server (JSON-RPC 2.0 over stdio)"],
+          ["RAG Guardrails", "Active-only · Auto-mute test/folder spaces · 0.55 floor · space_name"],
           ["Model Support", "OpenAI-compatible APIs (DeepSeek/OpenAI/Kimi) + Local Ollama"],
           ["Privacy Boundary", "Zero cloud server · Keys stay in local .env · Auto-redaction"],
           ["Customization", "Theme Studio 2.0 (6 built-in skins + AI skin generator + JSON plugins)"],
