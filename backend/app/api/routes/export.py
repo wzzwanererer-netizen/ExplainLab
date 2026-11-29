@@ -5,6 +5,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import re
+from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import quote, urlparse
 
@@ -219,8 +220,32 @@ async def clip_url_route(
     return KnowledgeOut.model_validate(saved)
 
 
+MaterialLiteral = Literal[
+    "flat",
+    "liquid-glass",
+    "frosted",
+    "brushed-metal",
+    "soft-clay",
+    "paper",
+    "crt",
+    "matte",
+]
+VariantLiteral = Literal["fluent", "glass", "industrial", "terminal", "clay", "editorial"]
+LayoutLiteral = Literal["classic", "topnav", "floating", "immersive"]
+MotionLiteral = Literal["crisp", "spring", "cinematic", "none"]
+
+
+class ComponentVariantOut(BaseModel):
+    button: VariantLiteral = "fluent"
+    card: VariantLiteral = "fluent"
+    input: VariantLiteral = "fluent"
+    nav: VariantLiteral = "fluent"
+
+
 class GenerateStyleIn(BaseModel):
-    prompt: str = Field(min_length=2, max_length=300)
+    prompt: str = Field(min_length=2, max_length=500)
+    current_theme: dict | None = None
+    partial: bool = False
 
 
 class GenerateStyleOut(BaseModel):
@@ -235,9 +260,18 @@ class GenerateStyleOut(BaseModel):
     fontMood: Literal["sans", "serif", "mono"]
     texture: Literal["none", "grid", "dots", "aurora"]
     cornerStyle: Literal["sharp", "balanced", "soft"]
+    material: MaterialLiteral = "flat"
+    layout: LayoutLiteral = "classic"
+    motion: MotionLiteral = "crisp"
+    components: ComponentVariantOut = Field(default_factory=ComponentVariantOut)
+    rationale: str = ""
 
 
 _HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+_VALID_MATERIALS = ("flat", "liquid-glass", "frosted", "brushed-metal", "soft-clay", "paper", "crt", "matte")
+_VALID_VARIANTS = ("fluent", "glass", "industrial", "terminal", "clay", "editorial")
+_VALID_LAYOUTS = ("classic", "topnav", "floating", "immersive")
+_VALID_MOTIONS = ("crisp", "spring", "cinematic", "none")
 
 
 def _safe_hex(val: object, fallback: str) -> str:
@@ -245,36 +279,63 @@ def _safe_hex(val: object, fallback: str) -> str:
     return s.lower() if _HEX_RE.match(s) else fallback
 
 
+def _safe_choice(val: object, allowed: tuple[str, ...], fallback: str) -> str:
+    s = str(val or "").strip()
+    return s if s in allowed else fallback
+
+
 @router.post("/generate-style", response_model=GenerateStyleOut)
 async def generate_style_plugin_route(
     payload: GenerateStyleIn,
     adapter: Annotated[ModelAdapter, Depends(get_model_adapter)],
 ) -> GenerateStyleOut:
-    """AI 一句话生成 UI 风格插件草稿（严格 JSON 输出，由前端编译安装为完整风格插件）。"""
+    """Theme Studio 3.0 AI Theme Architect：支持全量 V3 主题设计与基于当前主题的局部精准微调。"""
+    base_theme = payload.current_theme if isinstance(payload.current_theme, dict) else {}
+    partial_hint = (
+        "当前为【局部微调模式】：请严格保留用户未提及的字段（从当前主题原样继承），"
+        "只修改用户明确要求调整的配色、材质、布局、动效或单个组件形态！"
+        if payload.partial and base_theme
+        else "当前为【全新设计模式】：请打破默认样式，根据主题氛围大胆组合最契合的材质、布局、组件形态与动效，不要只改颜色！"
+    )
     system_prompt = (
-        "你是顶级桌面软件 UI 视觉设计师。请根据用户的一句话风格描述，设计一套高颜值、高对比度、护眼可读的桌面知识库 UI 风格。"
-        "你必须只输出一个合法 JSON 对象，不要包含任何解释或 Markdown 代码块，字段严格如下：\n"
+        "你是顶级桌面软件设计系统架构师（Theme Studio 3.0 AI Theme Architect）。"
+        f"{partial_hint}\n"
+        "你必须只输出一个合法 JSON 对象，不要包含 Markdown 代码块或多余解释，字段严格如下：\n"
         "{\n"
-        '  "name": "中文风格名（2-8字）",\n'
+        '  "name": "中文风格名（2-10字）",\n'
         '  "englishName": "English Style Name",\n'
-        '  "description": "一句中文视觉描述（15-45字）",\n'
+        '  "description": "一句中文视觉描述（15-50字）",\n'
         '  "mode": "light" 或 "dark",\n'
-        '  "canvasBg": "#xxxxxx 主画布底色（light模式应浅亮，dark模式应深沉）",\n'
-        '  "cardBg": "#xxxxxx 卡片底色（与canvasBg略有层次差）",\n'
-        '  "accent": "#xxxxxx 核心强调色（在背景上清晰醒目）",\n'
-        '  "secondary": "#xxxxxx 辅助点缀色",\n'
+        '  "canvasBg": "#xxxxxx（强约束：dark模式下canvasBg与cardBg必须都是深色，light模式下必须都是浅色，禁止黑底配白卡）",\n'
+        '  "cardBg": "#xxxxxx（与canvasBg同极性且略有层次差）",\n'
+        '  "accent": "#xxxxxx",\n'
+        '  "secondary": "#xxxxxx",\n'
         '  "fontMood": "sans" | "serif" | "mono",\n'
         '  "texture": "none" | "grid" | "dots" | "aurora",\n'
-        '  "cornerStyle": "sharp" | "balanced" | "soft"\n'
+        '  "cornerStyle": "sharp" | "balanced" | "soft",\n'
+        '  "material": "flat" | "liquid-glass" | "frosted" | "brushed-metal" | "soft-clay" | "paper" | "crt" | "matte",\n'
+        '  "layout": "classic" | "topnav" | "floating" | "immersive",\n'
+        '  "motion": "crisp" | "spring" | "cinematic" | "none",\n'
+        '  "components": {\n'
+        '    "button": "fluent" | "glass" | "industrial" | "terminal" | "clay" | "editorial",\n'
+        '    "card": "fluent" | "glass" | "industrial" | "terminal" | "clay" | "editorial",\n'
+        '    "input": "fluent" | "glass" | "industrial" | "terminal" | "clay" | "editorial",\n'
+        '    "nav": "fluent" | "glass" | "industrial" | "terminal" | "clay" | "editorial"\n'
+        "  },\n"
+        '  "rationale": "一句简短说明本次设计选择或局部修改了哪些地方（10-40字）"\n'
         "}"
     )
+    user_msg = f"设计需求：{payload.prompt.strip()}"
+    if base_theme:
+        user_msg += f"\n\n当前主题 JSON：{json.dumps(base_theme, ensure_ascii=False)[:1500]}"
+
     req = ModelRequest(
         messages=[
             ModelMessage(role="system", content=system_prompt),
-            ModelMessage(role="user", content=f"请为以下灵感设计 UI 风格：{payload.prompt.strip()}"),
+            ModelMessage(role="user", content=user_msg),
         ],
-        temperature=0.75,
-        max_tokens=450,
+        temperature=0.45 if payload.partial else 0.75,
+        max_tokens=650,
     )
     try:
         resp = await adapter.generate(req)
@@ -295,21 +356,82 @@ async def generate_style_plugin_route(
     except json.JSONDecodeError as exc:
         raise HTTPException(status_code=502, detail="模型返回的风格 JSON 解析失败，请重试") from exc
 
-    mode: Literal["light", "dark"] = "dark" if data.get("mode") == "dark" else "light"
-    font_mood = data.get("fontMood") if data.get("fontMood") in ("sans", "serif", "mono") else "sans"
-    texture = data.get("texture") if data.get("texture") in ("none", "grid", "dots", "aurora") else "aurora"
-    corner = data.get("cornerStyle") if data.get("cornerStyle") in ("sharp", "balanced", "soft") else "balanced"
+    # 局部微调模式：以 base_theme 兜底未返回字段
+    merged = {**base_theme, **data} if (payload.partial and base_theme) else data
+    mode: Literal["light", "dark"] = "dark" if merged.get("mode") == "dark" else "light"
+    font_mood = _safe_choice(merged.get("fontMood"), ("sans", "serif", "mono"), "sans")
+    texture = _safe_choice(merged.get("texture"), ("none", "grid", "dots", "aurora"), "aurora")
+    corner = _safe_choice(merged.get("cornerStyle"), ("sharp", "balanced", "soft"), "balanced")
+    material = _safe_choice(merged.get("material"), _VALID_MATERIALS, "flat")
+    layout = _safe_choice(merged.get("layout"), _VALID_LAYOUTS, "classic")
+    motion = _safe_choice(merged.get("motion"), _VALID_MOTIONS, "crisp")
+
+    base_comp = base_theme.get("components") if isinstance(base_theme.get("components"), dict) else {}
+    raw_comp = data.get("components") if isinstance(data.get("components"), dict) else {}
+    comp_merged = {**base_comp, **raw_comp} if payload.partial else raw_comp
 
     return GenerateStyleOut(
-        name=str(data.get("name") or payload.prompt.strip()[:10]).strip()[:24],
-        englishName=str(data.get("englishName") or "AI Custom Style").strip()[:40],
-        description=str(data.get("description") or f"基于「{payload.prompt.strip()[:30]}」生成的 AI 定制风格。").strip()[:120],
+        name=str(merged.get("name") or payload.prompt.strip()[:10]).strip()[:24],
+        englishName=str(merged.get("englishName") or "AI Studio V3").strip()[:40],
+        description=str(merged.get("description") or f"基于「{payload.prompt.strip()[:30]}」生成的 V3 定制主题。").strip()[:120],
         mode=mode,
-        canvasBg=_safe_hex(data.get("canvasBg"), "#111622" if mode == "dark" else "#f6f5f0"),
-        cardBg=_safe_hex(data.get("cardBg"), "#181f30" if mode == "dark" else "#ffffff"),
-        accent=_safe_hex(data.get("accent"), "#5b91ff" if mode == "dark" else "#3b74e8"),
-        secondary=_safe_hex(data.get("secondary"), "#a78bfa" if mode == "dark" else "#64748b"),
-        fontMood=font_mood,
-        texture=texture,
-        cornerStyle=corner,
+        canvasBg=_safe_hex(merged.get("canvasBg"), "#111622" if mode == "dark" else "#f6f5f0"),
+        cardBg=_safe_hex(merged.get("cardBg"), "#181f30" if mode == "dark" else "#ffffff"),
+        accent=_safe_hex(merged.get("accent"), "#5b91ff" if mode == "dark" else "#3b74e8"),
+        secondary=_safe_hex(merged.get("secondary"), "#a78bfa" if mode == "dark" else "#64748b"),
+        fontMood=font_mood,  # type: ignore[arg-type]
+        texture=texture,  # type: ignore[arg-type]
+        cornerStyle=corner,  # type: ignore[arg-type]
+        material=material,  # type: ignore[arg-type]
+        layout=layout,  # type: ignore[arg-type]
+        motion=motion,  # type: ignore[arg-type]
+        components=ComponentVariantOut(
+            button=_safe_choice(comp_merged.get("button"), _VALID_VARIANTS, "fluent"),  # type: ignore[arg-type]
+            card=_safe_choice(comp_merged.get("card"), _VALID_VARIANTS, "fluent"),  # type: ignore[arg-type]
+            input=_safe_choice(comp_merged.get("input"), _VALID_VARIANTS, "fluent"),  # type: ignore[arg-type]
+            nav=_safe_choice(comp_merged.get("nav"), _VALID_VARIANTS, "fluent"),  # type: ignore[arg-type]
+        ),
+        rationale=str(data.get("rationale") or "").strip()[:100],
     )
+
+
+_THEME_STORE_PATH = Path(__file__).resolve().parents[3] / "data" / "theme_store.json"
+
+
+class ThemeStorePayload(BaseModel):
+    config: dict | None = None
+    customPlugins: list[dict] = Field(default_factory=list)
+
+
+@router.get("/theme-store", response_model=ThemeStorePayload)
+def get_theme_store_route() -> ThemeStorePayload:
+    """读取持久化在本地磁盘的 Theme Studio 配置与自定义主题插件（跨端口/跨重启永久保留）。"""
+    if not _THEME_STORE_PATH.exists():
+        return ThemeStorePayload()
+    try:
+        raw = json.loads(_THEME_STORE_PATH.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            return ThemeStorePayload()
+        plugins = raw.get("customPlugins")
+        cfg = raw.get("config")
+        return ThemeStorePayload(
+            config=cfg if isinstance(cfg, dict) else None,
+            customPlugins=[p for p in plugins if isinstance(p, dict)][:50] if isinstance(plugins, list) else [],
+        )
+    except Exception:
+        return ThemeStorePayload()
+
+
+@router.put("/theme-store", response_model=ThemeStorePayload)
+def save_theme_store_route(payload: ThemeStorePayload) -> ThemeStorePayload:
+    """将 Theme Studio 当前主题配置与自定义插件持久化到本地磁盘，彻底告别重启丢失。"""
+    _THEME_STORE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    clean = ThemeStorePayload(
+        config=payload.config if isinstance(payload.config, dict) else None,
+        customPlugins=[p for p in payload.customPlugins if isinstance(p, dict)][:50],
+    )
+    _THEME_STORE_PATH.write_text(
+        json.dumps(clean.model_dump(), ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    return clean

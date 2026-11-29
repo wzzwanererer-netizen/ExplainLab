@@ -1,0 +1,421 @@
+/* ============================================================================
+ * Theme Studio 3.0 — Material Engine, Component Variant Engine,
+ * Layout Engine, Motion Engine & 5 V3 Flagship Skins
+ * ============================================================================ */
+
+/* ============================================================================
+ * 1. FIVE V3 FLAGSHIP BUILT-IN SKINS
+ * ============================================================================ */
+
+/* 1.1 液态玻璃 · Liquid Glass OS */
+html[data-skin="liquid-glass"] {
+  --nf-brand-primary: #0071e3;
+  --nf-brand-glacier: #5ac8fa;
+  --nf-bg-window: #d8e8fc;
+  --nf-mica-window: radial-gradient(ellipse 80% 60% at 10% 0%, rgba(90, 200, 250, 0.42) 0%, transparent 55%),
+    radial-gradient(ellipse 70% 55% at 95% 100%, rgba(167, 139, 250, 0.32) 0%, transparent 55%),
+    linear-gradient(145deg, #dcebfa 0%, #eef5ff 50%, #e1e8fc 100%);
+  --nf-bg-canvas: rgba(244, 249, 255, 0.62);
+  --nf-bg-surface: rgba(255, 255, 255, 0.64);
+  --nf-bg-surface-subtle: rgba(255, 255, 255, 0.46);
+  --nf-bg-surface-hover: rgba(255, 255, 255, 0.84);
+  --nf-bg-surface-active: rgba(0, 113, 227, 0.14);
+  --nf-bg-glass: rgba(255, 255, 255, 0.56);
+  --nf-text-primary: #0f172a;
+  --nf-text-secondary: #334155;
+  --nf-text-muted: #64748b;
+  --nf-text-on-accent: #ffffff;
+  --nf-border-subtle: rgba(255, 255, 255, 0.68);
+  --nf-border-default: rgba(148, 184, 226, 0.48);
+  --nf-border-strong: rgba(0, 113, 227, 0.42);
+  --nf-accent: #0071e3 !important;
+  --nf-accent-hover: #005bb5 !important;
+  --nf-accent-soft: rgba(0, 113, 227, 0.12) !important;
+  --nf-accent-border: rgba(0, 113, 227, 0.35) !important;
+  --nf-module-icon: #0071e3 !important;
+  --nf-radius-xs: 8px;
+  --nf-radius-sm: 12px;
+  --nf-radius-md: 18px;
+  --nf-radius-lg: 24px;
+}
+
+/* 1.2 赤色协议 · Crimson Command */
+html[data-skin="crimson-protocol"] {
+  --nf-brand-primary: #ef4444;
+  --nf-brand-glacier: #f97316;
+  --nf-bg-window: #090708;
+  --nf-mica-window: linear-gradient(155deg, #0b080a 0%, #150d11 55%, #090708 100%);
+  --nf-bg-canvas: #100b0d;
+  --nf-bg-surface: #181014;
+  --nf-bg-surface-subtle: #120c0f;
+  --nf-bg-surface-hover: #24161c;
+  --nf-bg-surface-active: #2e1b22;
+  --nf-bg-glass: rgba(24, 16, 20, 0.88);
+  --nf-text-primary: #f9ecec;
+  --nf-text-secondary: #c9a7ab;
+  --nf-text-muted: #84656a;
+  --nf-text-on-accent: #ffffff;
+  --nf-border-subtle: rgba(239, 68, 68, 0.18);
+  --nf-border-default: rgba(239, 68, 68, 0.34);
+  --nf-border-strong: rgba(239, 68, 68, 0.62);
+  --nf-accent: #ef4444 !important;
+  --nf-accent-hover: #f87171 !important;
+  --nf-accent-soft: rgba(239, 68, 68, 0.15) !important;
+  --nf-accent-border: rgba(239, 68, 68, 0.48) !important;
+  --nf-module-icon: #ef4444 !important;
+  --nf-radius-xs: 1px;
+  --nf-radius-sm: 2px;
+  --nf-radius-md: 3px;
+  --nf-radius-lg: 4px;
+  --nf-font-sans: "Cascadia Code", "JetBrains Mono", "Segoe UI", "Microsoft YaHei UI", monospace;
+}
+
+/* 1.3 京都物语 · Kyoto Washi */
+html[data-skin="kyoto-paper"] {
+  --nf-brand-primary: #9e3b2e;
+  --nf-brand-glacier: #6b7b57;
+  --nf-bg-window: #e8e0d0;
+  --nf-mica-window: linear-gradient(155deg, #ebe3d3 0%, #f3ede0 55%, #e5dcc9 100%);
+  --nf-bg-canvas: #f6f1e6;
+  --nf-bg-surface: #fcf9f2;
+  --nf-bg-surface-subtle: #f1eadb;
+  --nf-bg-surface-hover: #ece3d1;
+  --nf-bg-surface-active: #e5d9c3;
+  --nf-bg-glass: rgba(252, 249, 242, 0.9);
+  --nf-text-primary: #231f1a;
+  --nf-text-secondary: #5c5346;
+  --nf-text-muted: #8b8070;
+  --nf-text-on-accent: #fcf9f2;
+  --nf-border-subtle: rgba(62, 49, 33, 0.14);
+  --nf-border-default: rgba(62, 49, 33, 0.24);
+  --nf-border-strong: rgba(158, 59, 46, 0.45);
+  --nf-accent: #9e3b2e !important;
+  --nf-accent-hover: #7f2d22 !important;
+  --nf-accent-soft: rgba(158, 59, 46, 0.1) !important;
+  --nf-accent-border: rgba(158, 59, 46, 0.34) !important;
+  --nf-module-icon: #9e3b2e !important;
+  --nf-font-sans: "Georgia", "Songti SC", "STSong", "Noto Serif SC", "Microsoft YaHei UI", serif;
+}
+
+/* 1.4 小克的私人藏书馆 · Claude's Orange Atelier */
+html[data-skin="xiaoke-study"] {
+  --nf-brand-primary: #d9532f;
+  --nf-brand-glacier: #c88a2b;
+  --nf-bg-window: #eee2cf;
+  --nf-mica-window: radial-gradient(ellipse 70% 50% at 10% 10%, rgba(217, 83, 47, 0.12) 0%, transparent 55%),
+    linear-gradient(150deg, #efe3d0 0%, #f6ede0 55%, #eadcc6 100%);
+  --nf-bg-canvas: #faf4ea;
+  --nf-bg-surface: #fffdf8;
+  --nf-bg-surface-subtle: #f4eadb;
+  --nf-bg-surface-hover: #efe1cd;
+  --nf-bg-surface-active: #e9d7bc;
+  --nf-bg-glass: rgba(255, 253, 248, 0.9);
+  --nf-text-primary: #241914;
+  --nf-text-secondary: #624a3c;
+  --nf-text-muted: #937866;
+  --nf-text-on-accent: #fffdf8;
+  --nf-border-subtle: rgba(180, 98, 42, 0.16);
+  --nf-border-default: rgba(180, 98, 42, 0.28);
+  --nf-border-strong: rgba(217, 83, 47, 0.5);
+  --nf-accent: #d9532f !important;
+  --nf-accent-hover: #b84222 !important;
+  --nf-accent-soft: rgba(217, 83, 47, 0.11) !important;
+  --nf-accent-border: rgba(217, 83, 47, 0.36) !important;
+  --nf-module-icon: #d9532f !important;
+  --nf-font-sans: "Georgia", "Songti SC", "STSong", "Noto Serif SC", "Microsoft YaHei UI", serif;
+}
+
+/* 1.5 大肥鱼的海底咖啡馆 · DeepSea Clay Café */
+html[data-skin="feiyu-cafe"] {
+  --nf-brand-primary: #2563eb;
+  --nf-brand-glacier: #38bdf8;
+  --nf-bg-window: #d4eaff;
+  --nf-mica-window: radial-gradient(ellipse 75% 55% at 15% 5%, rgba(56, 189, 248, 0.28) 0%, transparent 55%),
+    radial-gradient(ellipse 65% 55% at 90% 95%, rgba(37, 99, 235, 0.16) 0%, transparent 55%),
+    linear-gradient(155deg, #d7ecff 0%, #ebf6ff 55%, #dceeff 100%);
+  --nf-bg-canvas: #edf6ff;
+  --nf-bg-surface: #ffffff;
+  --nf-bg-surface-subtle: #e3f1ff;
+  --nf-bg-surface-hover: #d8ecff;
+  --nf-bg-surface-active: #cae4ff;
+  --nf-bg-glass: rgba(255, 255, 255, 0.84);
+  --nf-text-primary: #15253d;
+  --nf-text-secondary: #435e82;
+  --nf-text-muted: #728eb2;
+  --nf-text-on-accent: #ffffff;
+  --nf-border-subtle: rgba(37, 99, 235, 0.12);
+  --nf-border-default: rgba(37, 99, 235, 0.22);
+  --nf-border-strong: rgba(37, 99, 235, 0.42);
+  --nf-accent: #2563eb !important;
+  --nf-accent-hover: #1d4ed8 !important;
+  --nf-accent-soft: rgba(37, 99, 235, 0.12) !important;
+  --nf-accent-border: rgba(37, 99, 235, 0.34) !important;
+  --nf-module-icon: #2563eb !important;
+  --nf-radius-xs: 10px;
+  --nf-radius-sm: 14px;
+  --nf-radius-md: 20px;
+  --nf-radius-lg: 26px;
+}
+
+/* ============================================================================
+ * 2. MATERIAL ENGINE (8 REAL SURFACE MATERIALS)
+ * ============================================================================ */
+
+html[data-material="liquid-glass"] .nf-workspace-pane,
+html[data-material="liquid-glass"] article,
+html[data-material="liquid-glass"] .ts3-surface {
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 12px 32px rgba(15, 23, 42, 0.08);
+}
+
+html[data-material="frosted"] .nf-workspace-pane,
+html[data-material="frosted"] article,
+html[data-material="frosted"] .ts3-surface {
+  backdrop-filter: blur(14px) saturate(135%);
+  -webkit-backdrop-filter: blur(14px) saturate(135%);
+}
+
+html[data-material="brushed-metal"] .nf-workspace-pane {
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.018) 0px,
+    rgba(255, 255, 255, 0.018) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+}
+
+html[data-material="brushed-metal"] article,
+html[data-material="brushed-metal"] .ts3-surface {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -1px 0 rgba(0, 0, 0, 0.38), 0 6px 18px rgba(0, 0, 0, 0.32);
+}
+
+html[data-material="soft-clay"] article,
+html[data-material="soft-clay"] .ts3-surface {
+  border-radius: 20px !important;
+  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.12), inset 0 2px 4px rgba(255, 255, 255, 0.9), inset 0 -3px 6px rgba(37, 99, 235, 0.08) !important;
+}
+
+html[data-material="paper"] .nf-workspace-pane {
+  background-image: radial-gradient(rgba(92, 68, 42, 0.08) 1px, transparent 0),
+    radial-gradient(rgba(92, 68, 42, 0.04) 1px, transparent 0);
+  background-size: 22px 22px, 11px 11px;
+  background-position: 0 0, 5px 5px;
+}
+
+html[data-material="crt"] .nf-workspace-pane {
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(0, 229, 255, 0.03) 0px,
+    rgba(0, 229, 255, 0.03) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
+html[data-material="matte"] article,
+html[data-material="matte"] .ts3-surface {
+  box-shadow: none !important;
+  border-width: 1px;
+}
+
+html[data-perf-mode="low"] * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition-duration: 0ms !important;
+  animation: none !important;
+}
+
+/* ============================================================================
+ * 3. COMPONENT VARIANT ENGINE (6 DISTINCT MORPHOLOGIES)
+ * ============================================================================ */
+
+/* 双层对比度隔离：侧栏、顶部标题栏与底部状态栏直接落在画布底色上，自动使用画布文字色 */
+.nf-sidebar,
+.nf-workspace-pane > header,
+.nf-statusbar {
+  --nf-text-primary: var(--nf-canvas-text-primary, var(--nf-text-primary));
+  --nf-text-secondary: var(--nf-canvas-text-secondary, var(--nf-text-secondary));
+  --nf-text-muted: var(--nf-canvas-text-muted, var(--nf-text-muted));
+  color: var(--nf-canvas-text-primary, inherit);
+}
+
+/* Button Variants（使用 14px 柔和圆角而非 999px 胶囊，防止多行卡片按钮四角切掉文字） */
+html[data-btn-variant="glass"] .nf-shell button:not(.nf-nav-item):not(.nf-icon-btn) {
+  border-radius: 14px;
+  backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 4px 14px rgba(15, 23, 42, 0.12);
+}
+
+html[data-btn-variant="industrial"] .nf-shell button:not(.nf-nav-item):not(.nf-icon-btn) {
+  border-radius: 2px !important;
+  letter-spacing: 0.03em;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+}
+
+html[data-btn-variant="terminal"] .nf-shell button:not(.nf-nav-item):not(.nf-icon-btn) {
+  border-radius: 0 !important;
+  font-family: "Cascadia Code", Consolas, monospace;
+  box-shadow: 3px 3px 0 var(--nf-border-strong);
+}
+
+html[data-btn-variant="clay"] .nf-shell button:not(.nf-nav-item):not(.nf-icon-btn) {
+  border-radius: 16px !important;
+  box-shadow: 0 5px 12px rgba(37, 99, 235, 0.16), inset 0 2px 3px rgba(255, 255, 255, 0.55);
+}
+
+html[data-btn-variant="editorial"] .nf-shell button:not(.nf-nav-item):not(.nf-icon-btn) {
+  border-radius: 3px !important;
+  border-width: 1.5px;
+  letter-spacing: 0.03em;
+}
+
+/* Card Variants */
+html[data-card-variant="industrial"] .nf-shell article,
+html[data-card-variant="industrial"] .ts3-surface {
+  border-radius: 2px !important;
+  border-left: 3px solid var(--nf-accent) !important;
+}
+
+html[data-card-variant="terminal"] .nf-shell article,
+html[data-card-variant="terminal"] .ts3-surface {
+  border-radius: 0 !important;
+  border: 1.5px solid var(--nf-border-strong) !important;
+  box-shadow: 4px 4px 0 var(--nf-border-default) !important;
+}
+
+html[data-card-variant="editorial"] .nf-shell article,
+html[data-card-variant="editorial"] .ts3-surface {
+  border-radius: 4px !important;
+  border-top: 2.5px solid var(--nf-accent) !important;
+  box-shadow: 0 2px 10px rgba(36, 25, 20, 0.06) !important;
+}
+
+/* Input Variants */
+html[data-input-variant="glass"] .nf-shell input,
+html[data-input-variant="glass"] .nf-shell textarea,
+html[data-input-variant="glass"] .nf-shell select {
+  border-radius: 14px !important;
+  backdrop-filter: blur(12px);
+}
+
+html[data-input-variant="terminal"] .nf-shell input,
+html[data-input-variant="terminal"] .nf-shell textarea,
+html[data-input-variant="terminal"] .nf-shell select {
+  border-radius: 0 !important;
+  font-family: "Cascadia Code", Consolas, monospace;
+}
+
+html[data-input-variant="clay"] .nf-shell input,
+html[data-input-variant="clay"] .nf-shell textarea,
+html[data-input-variant="clay"] .nf-shell select {
+  border-radius: 16px !important;
+  box-shadow: inset 0 2px 5px rgba(37, 99, 235, 0.1);
+}
+
+/* Nav Item Variants */
+html[data-nav-variant="glass"] .nf-nav-item[data-active="true"] {
+  border-radius: 14px;
+  backdrop-filter: blur(14px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 4px 14px rgba(0, 113, 227, 0.14);
+}
+
+html[data-nav-variant="industrial"] .nf-nav-item {
+  border-radius: 2px;
+  font-family: "Cascadia Code", Consolas, monospace;
+}
+
+html[data-nav-variant="clay"] .nf-nav-item {
+  border-radius: 14px;
+}
+
+html[data-nav-variant="clay"] .nf-nav-item[data-active="true"] {
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.14), inset 0 2px 3px rgba(255, 255, 255, 0.8);
+}
+
+/* ============================================================================
+ * 4. LAYOUT ENGINE (4 WORKSPACE SHELL LAYOUTS)
+ * ============================================================================ */
+
+/* Floating Island Layout */
+html[data-layout="floating"] .nf-shell {
+  padding: 10px;
+  gap: 10px;
+}
+
+html[data-layout="floating"] .nf-sidebar {
+  border-radius: 20px;
+  border: 1px solid var(--nf-border-subtle);
+  background: var(--nf-bg-glass);
+  backdrop-filter: blur(20px);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+}
+
+html[data-layout="floating"] .nf-workspace-pane {
+  border-radius: 20px;
+  border: 1px solid var(--nf-border-subtle);
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.09);
+}
+
+/* Immersive Reading Layout (Compact Icon Rail + Centered Canvas) */
+html[data-layout="immersive"] .nf-sidebar {
+  width: 66px !important;
+  padding-left: 8px !important;
+  padding-right: 8px !important;
+  align-items: center;
+}
+
+html[data-layout="immersive"] .nf-sidebar .nf-eyebrow,
+html[data-layout="immersive"] .nf-sidebar .nf-sidebar-hide-immersive {
+  display: none !important;
+}
+
+html[data-layout="immersive"] .nf-sidebar .nf-nav-item {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+html[data-layout="immersive"] .nf-sidebar .nf-nav-item span:not(.sr-only) {
+  display: none;
+}
+
+/* ============================================================================
+ * 5. MOTION ENGINE (4 FEELINGS + REDUCED MOTION)
+ * ============================================================================ */
+
+html[data-motion="crisp"] .nf-shell button,
+html[data-motion="crisp"] .nf-shell article {
+  transition: transform 120ms ease, box-shadow 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+html[data-motion="spring"] .nf-shell button,
+html[data-motion="spring"] .nf-shell article {
+  transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 220ms ease, background-color 180ms ease;
+}
+
+html[data-motion="spring"] .nf-shell button:hover:not(:disabled) {
+  transform: translateY(-2px) scale(1.015);
+}
+
+html[data-motion="spring"] .nf-shell button:active:not(:disabled) {
+  transform: translateY(0) scale(0.97);
+}
+
+html[data-motion="cinematic"] .nf-shell button,
+html[data-motion="cinematic"] .nf-shell article {
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 320ms ease, background-color 260ms ease, border-color 260ms ease;
+}
+
+html[data-motion="none"] * {
+  transition-duration: 0ms !important;
+  animation-duration: 0ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}

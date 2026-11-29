@@ -255,6 +255,64 @@ export interface GraphOptions {
   includeArchived?: boolean;
 }
 
+/** 知识星图 V2 多层级宇宙聚合 DTO（L0 超级星系 + L1 子星团 + 可追溯聚合边）。 */
+export type UniverseClusterMode = "space" | "community";
+
+export interface GalaxySubcluster {
+  id: string;
+  name: string;
+  node_count: number;
+  node_ids: string[];
+}
+
+export interface GalaxySupernode {
+  id: string;
+  name: string;
+  kind: string;
+  primary_space_id: string | null;
+  node_count: number;
+  subcluster_count: number;
+  internal_edge_count: number;
+  cross_edge_count: number;
+  top_titles: string[];
+  subclusters: GalaxySubcluster[];
+  node_ids: string[];
+}
+
+export interface AggregatedEdgeSample {
+  source_id: string;
+  target_id: string;
+  source_title: string;
+  target_title: string;
+  relation_type: RelationType;
+}
+
+export interface AggregatedUniverseEdge {
+  id: string;
+  source_id: string;
+  target_id: string;
+  weight: number;
+  dominant_type: RelationType;
+  type_breakdown: Record<string, number>;
+  sample_edges: AggregatedEdgeSample[];
+}
+
+export interface TimelineBucket {
+  date: string;
+  count: number;
+  cumulative: number;
+}
+
+export interface GraphUniverseResponse {
+  mode: UniverseClusterMode;
+  total_nodes: number;
+  total_edges: number;
+  galaxies: GalaxySupernode[];
+  edges: AggregatedUniverseEdge[];
+  node_dates?: Record<string, string>;
+  timeline?: TimelineBucket[];
+}
+
 /** 以下与后端 M5 交互式知识实验 DTO 对应。 */
 
 export type ExperimentKind = "quiz" | "compare" | "chain";

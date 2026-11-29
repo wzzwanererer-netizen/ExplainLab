@@ -19,6 +19,7 @@ import type {
   FolderScanReport,
   GraphOptions,
   GraphResponse,
+  GraphUniverseResponse,
   HealthResponse,
   KnowledgeCreateInput,
   KnowledgeItem,
@@ -48,6 +49,7 @@ import type {
   SourceAttachInput,
   SourceRef,
   Space,
+  UniverseClusterMode,
   AttachmentItem,
   AttachmentUploadInput,
   VacuumReport,
@@ -363,6 +365,14 @@ export const api = {
     const qs = params.toString();
     return request<GraphResponse>(`/api/graph${qs ? `?${qs}` : ""}`);
   },
+  // 知识星图 V2：多层级宇宙聚合只读视图（L0 超级星系 + L1 子星团 + 聚合边）
+  getGraphUniverse: (options: { mode?: UniverseClusterMode; includeArchived?: boolean } = {}) => {
+    const params = new URLSearchParams();
+    if (options.mode) params.set("mode", options.mode);
+    if (options.includeArchived) params.set("include_archived", "true");
+    const qs = params.toString();
+    return request<GraphUniverseResponse>(`/api/graph/universe${qs ? `?${qs}` : ""}`);
+  },
 
   // M5 交互式知识实验：测验 / 对比 / 学习路径
   createExperiment: (input: ExperimentCreateInput) =>
@@ -667,8 +677,11 @@ export const api = {
       body: JSON.stringify({ url, space_id: spaceId ?? null }),
     }),
 
-  // V3 AI 一句话生成 UI 风格插件草稿
-  generateStylePlugin: (prompt: string) =>
+  // Theme Studio 3.0 AI Theme Architect（支持全量 V3 生成 + 基于当前主题的局部精准微调）
+  generateStylePlugin: (
+    prompt: string,
+    opts?: { currentTheme?: Record<string, unknown>; partial?: boolean },
+  ) =>
     request<{
       name: string;
       englishName: string;
@@ -681,8 +694,39 @@ export const api = {
       fontMood: "sans" | "serif" | "mono";
       texture: "none" | "grid" | "dots" | "aurora";
       cornerStyle: "sharp" | "balanced" | "soft";
+      material: "flat" | "liquid-glass" | "frosted" | "brushed-metal" | "soft-clay" | "paper" | "crt" | "matte";
+      layout: "classic" | "topnav" | "floating" | "immersive";
+      motion: "crisp" | "spring" | "cinematic" | "none";
+      components: {
+        button: "fluent" | "glass" | "industrial" | "terminal" | "clay" | "editorial";
+        card: "fluent" | "glass" | "industrial" | "terminal" | "clay" | "editorial";
+        input: "fluent" | "glass" | "industrial" | "terminal" | "clay" | "editorial";
+        nav: "fluent" | "glass" | "industrial" | "terminal" | "clay" | "editorial";
+      };
+      rationale?: string;
     }>("/api/export/generate-style", {
       method: "POST",
-      body: JSON.stringify({ prompt }),
+      body: JSON.stringify({
+        prompt,
+        current_theme: opts?.currentTheme ?? null,
+        partial: Boolean(opts?.partial),
+      }),
     }),
+
+  // Theme Studio 本地磁盘持久化（跨端口/跨重启永久保存主题与自定义插件）
+  getThemeStore: () =>
+    request<{ config: Record<string, unknown> | null; customPlugins: Record<string, unknown>[] }>(
+      "/api/export/theme-store",
+    ),
+  saveThemeStore: (payload: {
+    config: Record<string, unknown> | null;
+    customPlugins: Record<string, unknown>[];
+  }) =>
+    request<{ config: Record<string, unknown> | null; customPlugins: Record<string, unknown>[] }>(
+      "/api/export/theme-store",
+      {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      },
+    ),
 };

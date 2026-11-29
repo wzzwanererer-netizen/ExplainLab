@@ -6,7 +6,7 @@
 
 ![ExplainLab Banner](docs/assets/explainlab-banner.png)
 
-> **给电脑里所有 AI 助手装上同一个本地「长期海马体」** · 100% 本地隐私、跨 22 款主流 AI 助手共享记忆、乱文件夹资产化管理、一键生成办公成品、以及可扩展的 Theme Studio 2.0 风格插件工坊。
+> **给电脑里所有 AI 助手装上同一个本地「长期海马体」** · 100% 本地隐私、跨 22 款主流 AI 助手共享记忆、乱文件夹资产化管理、一键生成办公成品、多层级知识宇宙 V2.5，以及可扩展的 Theme Studio 3.0 整站换装引擎。
 
 - **产品官网**：https://wzzwanererer-netizen.github.io/ExplainLab/
 - **Windows 一键体验包**：https://github.com/wzzwanererer-netizen/ExplainLab/releases/latest
@@ -46,13 +46,15 @@
    - 只读监听本机桌面/下载等杂乱目录，一键收编 Word / Excel / PPT / PDF / ZIP / 图片 / 音视频（不搬运原文件）；
    - 内置 **原位阅读器**（Word/Excel/PPT/PDF/音视频直接看），右键一键在 Windows 资源管理器中精确定位。
 
-5. **Obsidian 风格力导向知识星图 & 知识治理**
-   - 多色 Agent/专题聚类 + 自动发现隐性关联连线，点击节点跨空间高亮定位到知识库；
+5. **多层级知识宇宙 V2.5（L0 星系总览 → L3 记忆细节 + 时间演化）**
+   - 彻底解决大规模知识图谱视觉拥挤：支持 **L0 宇宙总览**（HiDPI 旋臂星云 + 贝塞尔跨库光弧 + 雷达小地图）、**L1 知识星系**（半透明主题玻璃泡 + 微缩星座）、**L2 关系网络**（四叉树 Barnes-Hut $O(N \log N)$ 力导向加速）与 **L3 记忆细节** 四级钻取；
+   - 支持 **按空间星系 / 零 Token 社区聚类**、**跟随明暗皮肤自动切换浅色星图/深空星云**、以及 **时间演化播放器与知识增长曲线**；
    - 支持 **卡片批量管理**（多选批量生效 / 批量移动空间 / 批量删除）、`[[双链]]` 自动补全、版本回滚与审核门禁（Review Queue）。
 
-6. **Theme Studio 2.0 · UI 风格插件工坊**
-   - 内置 6 套整站皮肤：**Nesti Fluent（官方默认）**、**未来赛博（Cybernetic Terminal）**、**复古图书馆（Classical Library）**、**极简墨水屏（E-Ink Zen）**、**森系护眼（Nordic Matcha）**、**爵士黑金（Noir Gold）**；
-   - 支持 **「AI 一句话生成专属风格」**、**零代码可视化风格制作器** 与 `.nesti-style.json` 风格插件导入导出。
+6. **Theme Studio 3.0 · 整站外壳布局 × 物理材质 × AI 换装引擎**
+   - 内置 **11 套旗舰整站皮肤**（含 **Nesti Fluent、液态玻璃、猩红协议、京都和纸、小科书房、肥鱼咖啡馆、森系护眼、极简墨水屏、未来赛博、复古图书馆、爵士黑金**）；
+   - 支持 **4 种外壳布局**（经典侧栏 / 顶部导航 / 悬浮玻璃岛 / 沉浸阅读）、**8 种物理材质**（液态玻璃 / 磨砂 / 拉丝金属 / 软陶 / 和纸 / CRT 等）、**6 套组件形态** 与 **4 档交互动效**；
+   - 支持 **「AI 主题架构师」**（全新整站生成 + 局部微调）、**对比度自动自愈**、**本地 JSON 持久化重启不丢失** 以及 `.nesti-style.json` 风格插件导入导出。
 
 7. **全原生 Windows 桌面体验**
    - Electron 无边框集成标题栏 + 系统托盘常驻 + 开机静默自启 + `Ctrl + K` 全局瞬搜 + 可视化「模型与 Key 设置」（支持 DeepSeek、通义千问、智谱 GLM、Kimi、SiliconFlow 及本地免费 Ollama）。
@@ -68,7 +70,7 @@
   ExplainLab MCP Server ──┐
                           ├──HTTP + SSE /api──▶ FastAPI Backend (SQLAlchemy 2 + Alembic + 双库方言适配)
   Nesti 原生桌面端 ───────┘                              │  Protocol 端口注入
-  (Electron + Theme Studio 2.0)                          ▼
+  (Electron + Theme Studio 3.0)                          ▼
                                             knowledge-core (纯 Python 领域核心，零 Web/ORM 依赖)
                                                          │
                                                          ▼

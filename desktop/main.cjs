@@ -112,7 +112,9 @@ async function ensureBackendRunning() {
   }
 }
 
-/** 启动内置本地静态与 /api（含 SSE 流式）反向代理服务，监听随机空闲端口。 */
+const APP_PREFERRED_PORT = 14285;
+
+/** 启动内置本地静态与 /api（含 SSE 流式）反向代理服务；优先固定端口 14285，保证重启后 origin 与 localStorage 持久不丢失。 */
 function startLocalAppServer() {
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
@@ -159,11 +161,20 @@ function startLocalAppServer() {
       fs.createReadStream(filePath).pipe(res);
     });
 
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => {
+    let retriedRandom = false;
+    server.on("error", (err) => {
+      if (!retriedRandom && err && err.code === "EADDRINUSE") {
+        retriedRandom = true;
+        server.listen(0, "127.0.0.1");
+        return;
+      }
+      reject(err);
+    });
+    server.on("listening", () => {
       const addr = server.address();
       resolve({ server, port: addr.port });
     });
+    server.listen(APP_PREFERRED_PORT, "127.0.0.1");
   });
 }
 

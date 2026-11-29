@@ -103,7 +103,8 @@ export default function App() {
   const [toastSuggestion, setToastSuggestion] =
     useState<CompletedTaskSuggestion | null>(null);
   const [autoStartEnabled, setAutoStartEnabled] = useState(false);
-  const { config, resolvedTheme, activePlugin, isPluginLocked, update } = useNestiTheme();
+  const { config, resolvedTheme, resolvedV3, activePlugin, isPluginLocked, update } = useNestiTheme();
+  const isTopNavLayout = resolvedV3.layout === "topnav";
   const isNativeDesktop =
     typeof window !== "undefined" &&
     Boolean((window as unknown as { explainlabDesktop?: { isDesktop?: boolean } }).explainlabDesktop?.isDesktop);
@@ -378,12 +379,93 @@ export default function App() {
 
   return (
     <div className="nf-shell flex h-screen w-screen flex-col overflow-hidden">
+      {/* Theme Studio 3.0 — 顶部导航布局模式（复用全部业务路由） */}
+      {isTopNavLayout && (
+        <nav
+          aria-label="顶部主导航"
+          className={`nf-drag-region flex h-12 shrink-0 items-center gap-2 overflow-x-auto px-4 select-none ${
+            isNativeDesktop ? "pr-[150px]" : ""
+          }`}
+          style={{
+            background: "var(--nf-bg-glass)",
+            borderBottom: "1px solid var(--nf-border-subtle)",
+          }}
+        >
+          <div className="nf-no-drag mr-2 flex shrink-0 items-center gap-2">
+            <img
+              data-slot="nesti-brand-logo"
+              src="/nesti-logo.png"
+              alt="Nesti"
+              className="h-6 w-6 shrink-0 rounded-[6px] object-contain"
+              draggable={false}
+            />
+            <span className="text-[13px] font-semibold tracking-tight">Nesti</span>
+          </div>
+          <div className="nf-no-drag flex items-center gap-1">
+            {NAV_TABS.map((t) => {
+              const active = tab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => navigate(t.id)}
+                  aria-current={active ? "page" : undefined}
+                  data-active={active}
+                  className="nf-nav-item !w-auto shrink-0 !px-2.5 !py-1.5 text-xs"
+                >
+                  <Icon name={t.icon} size={14} />
+                  <span>{t.label}</span>
+                  {t.id === "reviews" && pendingCount > 0 && (
+                    <span
+                      className="rounded-full px-1.5 py-0.5 font-mono text-[10px]"
+                      style={{
+                        background: "var(--nf-accent)",
+                        color: "var(--nf-text-on-accent)",
+                      }}
+                    >
+                      {pendingCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex-1" />
+          <div className="nf-no-drag flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                setCommandQuery("");
+                setCommandOpen(true);
+              }}
+              className="nf-icon-btn"
+              title="全局瞬搜 (Ctrl+K)"
+            >
+              <Icon name="search" size={14} />
+            </button>
+            {SYSTEM_TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => navigate(t.id)}
+                data-active={tab === t.id}
+                className="nf-nav-item !w-auto shrink-0 !px-2 !py-1.5 text-xs"
+                title={t.label}
+              >
+                <Icon name={t.icon} size={14} />
+                <span className="hidden xl:inline">{t.label}</span>
+              </button>
+            ))}
+          </div>
+        </nav>
+      )}
+
       {/* 主桌面双栏工作区：单一通透 Nesti 冰雾侧栏 + 全高瓷白主画布 */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {subnavOpen && (
+        {!isTopNavLayout && subnavOpen && (
           <aside
             aria-label="主导航"
-            className="flex w-[238px] shrink-0 flex-col overflow-y-auto px-3 pb-3 pt-2.5 select-none"
+            className="nf-sidebar flex w-[238px] shrink-0 flex-col overflow-y-auto px-3 pb-3 pt-2.5 select-none"
           >
             {/* 顶部 Nesti 品牌标识（支持拖拽窗口） */}
             <div className="nf-drag-region mb-3 flex items-center justify-between gap-2 px-1 pt-0.5">
@@ -396,7 +478,7 @@ export default function App() {
                   className="h-7 w-7 shrink-0 rounded-[7px] object-contain select-none"
                   draggable={false}
                 />
-                <div className="leading-tight">
+                <div className="nf-sidebar-hide-immersive leading-tight">
                   <div className="text-[13.5px] font-semibold tracking-tight">
                     Nesti
                   </div>
@@ -412,7 +494,7 @@ export default function App() {
                 type="button"
                 onClick={() => setSubnavOpen(false)}
                 title="折叠侧边栏"
-                className="nf-no-drag nf-icon-btn"
+                className="nf-no-drag nf-icon-btn nf-sidebar-hide-immersive"
               >
                 <Icon name="panelLeft" size={14} />
               </button>
@@ -425,7 +507,7 @@ export default function App() {
                 setCommandQuery("");
                 setCommandOpen(true);
               }}
-              className="mb-4 flex h-8 w-full items-center gap-2 rounded-[9px] px-2.5 text-xs transition-colors"
+              className="nf-sidebar-hide-immersive mb-4 flex h-8 w-full items-center gap-2 rounded-[9px] px-2.5 text-xs transition-colors"
               style={{
                 background: "var(--nf-bg-glass)",
                 border: "1px solid var(--nf-border-subtle)",

@@ -66,18 +66,29 @@ function readThemeColors(): ThemeColors {
   const root = document.documentElement;
   const isDark = root.getAttribute("data-theme") === "dark";
   const cs = getComputedStyle(root);
-  const accent = cs.getPropertyValue("--nesti-accent").trim() || "#2463eb";
+  const accent =
+    cs.getPropertyValue("--nf-accent").trim() ||
+    cs.getPropertyValue("--nesti-accent").trim() ||
+    "#2463eb";
+  const bg =
+    cs.getPropertyValue("--nf-bg-canvas").trim() ||
+    (isDark ? "#0b1120" : "#f5f8fc");
   const textPrimary =
+    cs.getPropertyValue("--nf-text-primary").trim() ||
     cs.getPropertyValue("--nesti-text-primary").trim() ||
     (isDark ? "#e2e8f0" : "#1e293b");
   const textMuted =
+    cs.getPropertyValue("--nf-text-secondary").trim() ||
     cs.getPropertyValue("--nesti-text-secondary").trim() ||
     (isDark ? "#94a3b8" : "#64748b");
+  const gridDot =
+    cs.getPropertyValue("--nf-graph-grid").trim() ||
+    (isDark ? "rgba(148, 163, 184, 0.12)" : "rgba(36, 50, 71, 0.08)");
 
   return {
     isDark,
-    bg: isDark ? "#0b1120" : "#f5f8fc",
-    gridDot: isDark ? "rgba(148, 163, 184, 0.12)" : "rgba(36, 50, 71, 0.08)",
+    bg,
+    gridDot,
     accent,
     draft: isDark ? "#a78bfa" : "#7c3aed",
     archived: isDark ? "#64748b" : "#94a3b8",
@@ -87,10 +98,10 @@ function readThemeColors(): ThemeColors {
     edgeDefault: isDark
       ? "rgba(148, 163, 184, 0.28)"
       : "rgba(100, 116, 139, 0.32)",
-    pillBg: isDark ? "rgba(15, 23, 42, 0.9)" : "rgba(255, 255, 255, 0.92)",
-    pillBorder: isDark
-      ? "rgba(148, 163, 184, 0.28)"
-      : "rgba(148, 163, 184, 0.36)",
+    pillBg: cs.getPropertyValue("--nf-bg-glass").trim() || (isDark ? "rgba(15, 23, 42, 0.9)" : "rgba(255, 255, 255, 0.92)"),
+    pillBorder:
+      cs.getPropertyValue("--nf-border-default").trim() ||
+      (isDark ? "rgba(148, 163, 184, 0.28)" : "rgba(148, 163, 184, 0.36)"),
   };
 }
 
