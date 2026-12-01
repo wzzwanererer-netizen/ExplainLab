@@ -90,6 +90,7 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "在用户的 ExplainLab 知识库中执行混合检索（全文 + 语义向量），默认开启防上下文污染闸门"
             "（仅召回 active 生效记忆、排除测试/文件夹哨兵空间、过滤低相关纯向量结果，并附带 space_name）。"
+            "零正式结果时，relaxed_preview 可列出最多三条低于向量阈值的候选。"
             "建议在回答技术问题或开始新任务前先调用，复用用户已沉淀的知识。"
         ),
         "inputSchema": {
@@ -520,6 +521,7 @@ class ExplainLabMCPServer:
             "low_vector_score": 0,
         }
         kept: list[dict[str, Any]] = []
+        relaxed_candidates: list[dict[str, Any]] = []
 
         for hit in data["results"]:
             if not isinstance(hit, dict):
@@ -545,14 +547,19 @@ class ExplainLabMCPServer:
                 continue
 
             channels = hit.get("channels")
-            if (
-                isinstance(channels, dict)
-                and "fts" not in channels
-                and "vector" in channels
-                and float(channels["vector"]) < min_vector_score
-            ):
-                filtered_out["low_vector_score"] += 1
-                continue
+            if isinstance(channels, dict) and "fts" not in channels and "vector" in channels:
+                vector_score = float(channels["vector"])
+                if vector_score < min_vector_score:
+                    filtered_out["low_vector_score"] += 1
+                    relaxed_candidates.append(
+                        {
+                            "item_id": hit["item_id"],
+                            "title": hit["title"],
+                            "vector_score": vector_score,
+                            "space_name": space_name,
+                        }
+                    )
+                    continue
 
             enriched = dict(hit)
             enriched["space_name"] = space_name
@@ -571,6 +578,11 @@ class ExplainLabMCPServer:
             "draft_fallback_used": False,
             "filtered_out": filtered_out,
         }
+        if not kept and relaxed_candidates:
+            result["relaxed_preview"] = sorted(
+                relaxed_candidates, key=lambda candidate: candidate["vector_score"], reverse=True
+            )[:3]
+            result["hint"] = "以下候选相关度低于阈值，未计入结果"
         return result
 
     def _call_tool(self, name: str, args: dict[str, Any]) -> Any:

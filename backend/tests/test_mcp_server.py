@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
+from math import sqrt
 from typing import Any
 
 import httpx
 from fastapi.testclient import TestClient
 
+from app.dependencies import get_embedder
 from app.mcp_server import ExplainLabMCPServer
 
 
@@ -492,3 +495,88 @@ def test_mcp_list_knowledge_paginates_full_space_for_indexing(client: TestClient
     ).raise_for_status().json()
     assert page1 + page2 == [{**item, "space_name": space["name"]} for item in unpaged_http]
     assert {item["id"]: item["space_name"] for item in list_knowledge()}[personal["id"]] == "个人总知识库"
+
+
+def test_mcp_search_zero_results_previews_low_vector_scores(client: TestClient) -> None:
+    class ControlledEmbedder:
+        async def embed(self, texts: Sequence[str]) -> list[list[float]]:
+            scores = {"备用": 0.45, "弱相关": 0.35, "更弱": 0.30, "草稿": 0.54, "哨兵": 0.53}
+            vectors = []
+            for text in texts:
+                title = text.splitlines()[0]
+                if title == "相近候选":
+                    vectors.append([0.5, 0.5, 0.5, 0.5])
+                else:
+                    score = scores.get(title, 1.0)
+                    vectors.append([score, sqrt(1 - score**2), 0.0, 0.0])
+            return vectors
+
+    def add(title: str, *, active: bool = True, space_id: str | None = None) -> str:
+        item_id = client.post(
+            "/api/knowledge",
+            json={"title": title, "content": "背景材料", "space_id": space_id},
+        ).raise_for_status().json()["id"]
+        if active:
+            client.patch(f"/api/knowledge/{item_id}", json={"status": "active"}).raise_for_status()
+        return item_id
+
+    def search(query: str, **options: Any) -> dict[str, Any]:
+        response = ExplainLabMCPServer(client=client).handle_message(
+            {
+                "jsonrpc": "2.0",
+                "id": 33,
+                "method": "tools/call",
+                "params": {
+                    "name": "explainlab_search_knowledge",
+                    "arguments": {"query": query, "mode": "vector", **options},
+                },
+            }
+        )
+        assert response is not None and response["result"]["isError"] is False
+        return json.loads(response["result"]["content"][0]["text"])
+
+    client.app.dependency_overrides[get_embedder] = ControlledEmbedder
+    try:
+        primary = add("相近候选")
+        second = add("备用")
+        third = add("弱相关")
+        add("更弱")
+        add("草稿", active=False)
+        folder = client.post(
+            "/api/spaces", json={"name": "文件夹 · 预览样本"}
+        ).raise_for_status().json()
+        add("哨兵", space_id=folder["id"])
+
+        query = "低命中查询"
+        http = client.get(
+            "/api/search", params={"query": query, "mode": "vector"}
+        ).raise_for_status().json()
+        assert [hit["item_id"] for hit in http["results"]] == [primary, second]
+
+        payload = search(query)
+        assert payload["count"] == 0
+        assert payload["results"] == []
+        assert payload["guardrails"]["min_vector_score"] == 0.55
+        assert payload["guardrails"]["filtered_out"] == {
+            "draft_or_archived": 1, "muted_space": 1, "low_vector_score": 4,
+        }
+        preview = payload["relaxed_preview"]
+        assert [hit["item_id"] for hit in preview] == [primary, second, third]
+        assert preview[0] == {
+            "item_id": primary,
+            "title": "相近候选",
+            "vector_score": 0.50,
+            "space_name": "个人总知识库",
+        }
+        assert payload["hint"] == "以下候选相关度低于阈值，未计入结果"
+        print(json.dumps(payload, ensure_ascii=False))
+
+        relaxed = search(query, min_vector_score=0.50)
+        assert [hit["item_id"] for hit in relaxed["results"]] == [primary]
+        assert "relaxed_preview" not in relaxed and "hint" not in relaxed
+
+        empty = search("没有全文命中", mode="fts")
+        assert empty["results"] == []
+        assert "relaxed_preview" not in empty and "hint" not in empty
+    finally:
+        client.app.dependency_overrides.pop(get_embedder, None)
