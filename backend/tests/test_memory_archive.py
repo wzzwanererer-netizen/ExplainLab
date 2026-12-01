@@ -179,6 +179,10 @@ def test_same_id_redaction_skips_only_conflicts_unless_explicitly_overwritten(
 
     original = "配置示例 api_key=fixture-key-for-testing"
     sensitive = add("含密钥条目", original)
+    with session_scope() as session:
+        SQLAlchemyTagRepository(session).set_item_tags(
+            UUID(sensitive), ["a", "ghp_fixture_secret_for_tag_ordering123"],
+        )
     server = ExplainLabMCPServer(client=client)
     single = tmp_path / "single.zip"
     _mcp(server, "explainlab_export_knowledge", output_path=str(single))
@@ -208,6 +212,8 @@ def test_same_id_redaction_skips_only_conflicts_unless_explicitly_overwritten(
     assert client.get(f"/api/knowledge/{sensitive}").json()["content"] == "配置示例 api_key=[已脱敏]"
     repeat = _mcp(server, "explainlab_import_knowledge", input_path=str(mixed))
     assert repeat["skipped"] == [] and repeat["overwritten_with_redacted"] == 0
+    with session_scope() as session:
+        assert SQLAlchemyTagRepository(session).list_item_tags(UUID(sensitive)) == ["[已脱敏]", "a"]
 
 
 def test_archive_deduplicates_different_ids_with_same_space_title_content(

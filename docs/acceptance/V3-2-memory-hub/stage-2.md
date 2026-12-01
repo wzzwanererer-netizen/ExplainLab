@@ -13,7 +13,7 @@
 
 ```text
 条目/关系/版本 (2, 1, 1) → 清空 (0, 0, 0) → 导入 (2, 1, 1) → 重复一 (2, 1, 1) → 重复二 (2, 1, 1)
-59 passed, 1 warning in 18.06s
+59 passed, 1 warning in 18.17s
 All checks passed!
 Warmup: parse OK, dry-run requests=0, apply requests=1 after registration
 ```
@@ -30,6 +30,8 @@ $env:PYTHONUTF8 = "1"
 uv run --locked ruff check --no-cache
 uv run --locked python -B -m pytest -o "addopts=--import-mode=importlib" -p no:cacheprovider -s -q backend/tests/test_memory_archive.py backend/tests/test_context_pack.py backend/tests/test_search.py backend/tests/test_mcp_server.py backend/tests/test_media_and_folders.py backend/tests/test_knowledge.py knowledge-core/tests/test_interfaces.py
 ```
+
+前端从干净依赖安装完成构建，输出见 [前端构建](evidence/stage-2-frontend-build.txt)。
 
 ## 验证边界
 

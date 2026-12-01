@@ -1,5 +1,5 @@
 .条目/关系/版本 (2, 1, 1) → 清空 (0, 0, 0) → 导入 (2, 1, 1) → 重复一 (2, 1, 1) → 重复二 (2, 1, 1)
-.........................{"query": "低命中查询", "mode": "vector", "count": 0, "embed_capability": "supported", "results": [], "guardrails": {"include_drafts": false, "include_muted_spaces": false, "min_vector_score": 0.55, "draft_fallback_used": false, "filtered_out": {"draft_or_archived": 1, "muted_space": 1, "low_vector_score": 4}}, "relaxed_preview": [{"item_id": "f16b0deb-2348-41ef-afb7-a8ab3bdb49a6", "title": "相近候选", "vector_score": 0.5, "space_name": "个人总知识库"}, {"item_id": "f7651e12-9245-4353-aa0c-9e6fff2cbb5b", "title": "备用", "vector_score": 0.45, "space_name": "个人总知识库"}, {"item_id": "14ede41a-17c2-4734-b4c9-16136da70b70", "title": "弱相关", "vector_score": 0.35, "space_name": "个人总知识库"}], "hint": "以下候选相关度低于阈值，未计入结果"}
+.........................{"query": "低命中查询", "mode": "vector", "count": 0, "embed_capability": "supported", "results": [], "guardrails": {"include_drafts": false, "include_muted_spaces": false, "min_vector_score": 0.55, "draft_fallback_used": false, "filtered_out": {"draft_or_archived": 1, "muted_space": 1, "low_vector_score": 4}}, "relaxed_preview": [{"item_id": "e8fff6fd-417a-4f01-b0e4-cd3310c239ef", "title": "相近候选", "vector_score": 0.5, "space_name": "个人总知识库"}, {"item_id": "28c11158-688b-4222-91a8-6a34fc13d443", "title": "备用", "vector_score": 0.45, "space_name": "个人总知识库"}, {"item_id": "3cd08f8b-1dec-4ee8-afa5-04e60232f627", "title": "弱相关", "vector_score": 0.35, "space_name": "个人总知识库"}], "hint": "以下候选相关度低于阈值，未计入结果"}
 .................................
 ============================== warnings summary ===============================
 ..\ExplainLab-audit-fixes\.venv\Lib\site-packages\fastapi\testclient.py:1
@@ -7,4 +7,4 @@
     from starlette.testclient import TestClient as TestClient  # noqa
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-59 passed, 1 warning in 18.06s
+59 passed, 1 warning in 18.17s

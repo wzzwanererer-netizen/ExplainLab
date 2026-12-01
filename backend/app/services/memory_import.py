@@ -315,7 +315,7 @@ def merge_memory_zip(
             item, saved, incoming_versions.get(item.id, []), db_versions,
         )
         if saved is not None and item.tags is not None and _has_marker(item.tags):
-            conflict = conflict or item.tags != tags.list_item_tags(item.id)
+            conflict = conflict or set(item.tags) != set(tags.list_item_tags(item.id))
         if conflict and not allow_redacted_overwrite:
             report["skipped"].append({
                 "item_id": source, "title": item.title, "reason": "redacted_conflict",
@@ -361,7 +361,7 @@ def merge_memory_zip(
             item.tags is not None
             and str(item.id) not in skipped_ids
             and mapped[str(item.id)] == str(item.id)
-            and item.tags != tags.list_item_tags(item.id)
+            and set(item.tags) != set(tags.list_item_tags(item.id))
         ):
             tags.set_item_tags(item.id, item.tags)
     _merge_graph(session, archive, mapped, skipped_ids, db_versions)
