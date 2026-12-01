@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_session
-from app.dependencies import get_model_adapter
+from app.dependencies import get_model_adapter_optional
 from app.services import folder_watcher
 from knowledge_core.model_adapter import ModelAdapter
 
@@ -65,6 +65,8 @@ class FolderScanReportOut(BaseModel):
     skipped_files: int
     created_items: list[FolderScanItemOut]
     errors: list[str]
+    summary_skipped: bool = False
+    reason: str | None = None
 
 
 class RevealPathIn(BaseModel):
@@ -151,7 +153,7 @@ async def scan_folder(
     payload: FolderScanIn,
     session: Annotated[Session, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
-    adapter: Annotated[ModelAdapter, Depends(get_model_adapter)],
+    adapter: Annotated[ModelAdapter | None, Depends(get_model_adapter_optional)],
 ) -> FolderScanReportOut:
     try:
         report = await folder_watcher.scan_watched_folder(
@@ -177,6 +179,8 @@ async def scan_folder(
             for it in report.created_items
         ],
         errors=report.errors,
+        summary_skipped=adapter is None,
+        reason="model_not_configured" if adapter is None else None,
     )
 
 

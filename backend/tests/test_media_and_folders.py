@@ -9,6 +9,7 @@ from pathlib import Path
 from uuid import UUID
 
 import pytest
+from fastapi.testclient import TestClient
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 from sqlalchemy import create_engine
@@ -354,3 +355,43 @@ def test_doc_preview_docx_xlsx_csv_pptx_and_library(tmp_path: Path) -> None:
     json_p.write_text('{"a":1,"b":"中"}', encoding="utf-8")
     jres = build_document_preview(json_p, kind="code", stream_url="/x", data_dir=data_dir)
     assert jres["kind"] == "code" and jres["language"] == "json" and '"b": "中"' in jres["text"]
+
+
+def test_folder_scan_without_model_indexes_pdf_body(client: TestClient, tmp_path: Path) -> None:
+    root = tmp_path / "stage1-docs"
+    root.mkdir()
+    marker = "orbital evidence cobalt"
+    _write_pdf(root / "sample.pdf", (marker + ". ") * 8)
+    health = client.get("/api/health")
+    assert health.json()["model_adapter"] == "not_configured"
+    folder = client.post(
+        "/api/folders",
+        json={"path": str(root), "name": "阶段一采集证据", "use_ai_summary": True},
+    )
+    assert folder.status_code == 201
+    folder_data = folder.json()
+    assert folder_data["use_ai_summary"] is True
+
+    url = f"/api/folders/{folder_data['id']}/scan"
+    scan = client.post(url, json={"max_files": 10})
+    assert scan.status_code == 200
+    report = scan.json()
+    assert report["summary_skipped"] is True
+    assert report["reason"] == "model_not_configured"
+    assert report["scanned_files"] == 1
+    assert report["errors"] == []
+
+    hits = client.get(
+        "/api/search",
+        params={
+            "query": marker,
+            "mode": "fts",
+            "space_id": folder_data["space_id"],
+            "include_drafts": True,
+        },
+    )
+    assert hits.status_code == 200
+    assert [hit["item_id"] for hit in hits.json()["results"]] == [
+        report["created_items"][0]["id"]
+    ]
+    assert marker in hits.json()["results"][0]["snippet"]
