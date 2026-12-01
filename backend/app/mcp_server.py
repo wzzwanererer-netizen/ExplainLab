@@ -15,6 +15,8 @@ Agent 直接连接本地运行中的 ExplainLab 后端，实现：
 
 from __future__ import annotations
 
+import argparse
+import base64
 import json
 import os
 import re
@@ -23,6 +25,8 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+
+from app.services.memory_archive import MAX_ARCHIVE_BYTES
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_INFO = {
@@ -139,6 +143,22 @@ TOOLS: list[dict[str, Any]] = [
             "type": "object",
             "properties": {"output_path": {"type": "string", "description": "目标 ZIP 的绝对路径"}},
             "required": ["output_path"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "explainlab_import_knowledge",
+        "description": (
+            "合并版本化记忆 ZIP。默认逐条跳过脱敏覆盖冲突，"
+            "只有显式开启 allow_redacted_overwrite 才覆盖含原文的条目。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "input_path": {"type": "string", "description": "来源 ZIP 的绝对路径"},
+                "allow_redacted_overwrite": {"type": "boolean", "default": False},
+            },
+            "required": ["input_path"],
             "additionalProperties": False,
         },
     },
@@ -597,6 +617,25 @@ class ExplainLabMCPServer:
             result["hint"] = "以下候选相关度低于阈值，未计入结果"
         return result
 
+    def import_knowledge(self, path: Path, *, allow_redacted_overwrite: bool = False) -> Any:
+        if not path.is_absolute() or path.suffix.lower() != ".zip":
+            raise ExplainLabBackendError("请提供 ZIP 文件的绝对路径。")
+        try:
+            with path.open("rb") as archive:
+                content = archive.read(MAX_ARCHIVE_BYTES + 1)
+        except OSError as exc:
+            raise ExplainLabBackendError("无法读取来源 ZIP。") from exc
+        if len(content) > MAX_ARCHIVE_BYTES:
+            raise ExplainLabBackendError("MEMORY_ARCHIVE_TOO_LARGE")
+        _, result = self._request(
+            "POST", "/api/memory/archive",
+            json_body={
+                "archive_base64": base64.b64encode(content).decode("ascii"),
+                "allow_redacted_overwrite": allow_redacted_overwrite,
+            },
+        )
+        return result
+
     def _call_tool(self, name: str, args: dict[str, Any]) -> Any:
         if name == "explainlab_health":
             _, data = self._request("GET", "/api/health")
@@ -633,6 +672,12 @@ class ExplainLabMCPServer:
             except OSError as exc:
                 raise ExplainLabBackendError("无法写入目标 ZIP。") from exc
             return {"output_path": str(path), "size_bytes": len(content)}
+
+        if name == "explainlab_import_knowledge":
+            return self.import_knowledge(
+                Path(args["input_path"]),
+                allow_redacted_overwrite=args.get("allow_redacted_overwrite") is True,
+            )
 
         if name == "explainlab_list_knowledge":
             params = {}
@@ -934,5 +979,28 @@ def serve_stdio() -> None:
         server.close()
 
 
+def main() -> None:
+    parser = argparse.ArgumentParser(description="ExplainLab MCP Server")
+    subcommands = parser.add_subparsers(dest="command")
+    command = subcommands.add_parser("import-knowledge", help="导入版本化记忆 ZIP")
+    command.add_argument("input_path", type=Path)
+    command.add_argument("--allow-redacted-overwrite", action="store_true")
+    options = parser.parse_args()
+    if options.command is None:
+        serve_stdio()
+        return
+    server = ExplainLabMCPServer()
+    try:
+        result = server.import_knowledge(
+            options.input_path.resolve(),
+            allow_redacted_overwrite=options.allow_redacted_overwrite,
+        )
+        print(json.dumps(result, ensure_ascii=True))
+    except ExplainLabBackendError as exc:
+        parser.exit(1, f"{exc}\n")
+    finally:
+        server.close()
+
+
 if __name__ == "__main__":
-    serve_stdio()
+    main()

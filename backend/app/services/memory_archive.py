@@ -196,8 +196,14 @@ def export_memory_zip(session: Session) -> bytes:
         "versions": versions,
         "redacted_fields": dict(redact.fields),
     }
+    manifest = json.dumps(archive, ensure_ascii=False).encode()
+    report = redact.report().encode()
+    if len(manifest) + len(report) > MAX_MANIFEST_BYTES:
+        raise ValueError("MEMORY_ARCHIVE_TOO_LARGE")
     result = BytesIO()
     with ZipFile(result, "w", compression=ZIP_DEFLATED) as zip_file:
-        zip_file.writestr("memory.json", json.dumps(archive, ensure_ascii=False))
-        zip_file.writestr("redaction-report.txt", redact.report())
+        zip_file.writestr("memory.json", manifest)
+        zip_file.writestr("redaction-report.txt", report)
+    if result.tell() > MAX_ARCHIVE_BYTES:
+        raise ValueError("MEMORY_ARCHIVE_TOO_LARGE")
     return result.getvalue()
