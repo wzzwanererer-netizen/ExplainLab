@@ -22,8 +22,10 @@ from app.api.schemas import (
     SearchMode,
     SearchResponse,
 )
+from app.core.config import Settings, get_settings
 from app.db.session import get_session
 from app.dependencies import get_embedder
+from app.services.collaboration_preset import is_item_visible, resolve_agent_active_session
 from app.services.retrieval import (
     RetrievalIndexer,
     build_retrieval_service,
@@ -84,24 +86,34 @@ async def search_candidates(
 async def search(
     session: Annotated[Session, Depends(get_session)],
     embedder: Annotated[Embedder | None, Depends(get_embedder)],
+    settings: Annotated[Settings, Depends(get_settings)],
     query: Annotated[str, Query(min_length=1)],
     space_id: str | None = None,
+    agent_name: str | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     mode: SearchMode = "hybrid",
     include_drafts: bool = False,
 ) -> SearchResponse:
     candidate_limit = min(max(limit * 3, 24), 100)
     candidates = await search_candidates(session, embedder, query, space_id, candidate_limit, mode)
-    space_names = {space.id: space.name for space in list_spaces(session)}
+    spaces_list = list_spaces(session)
+    spaces_by_id = {space.id: space for space in spaces_list}
+    space_names = {space.id: space.name for space in spaces_list}
+    active_session = resolve_agent_active_session(session, settings, agent_name)
     muted_ids = {
-        space_id for space_id, name in space_names.items() if name.strip().startswith("文件夹 ·")
+        sid for sid, name in space_names.items() if name.strip().startswith("文件夹 ·")
     } if space_id is None else set()
     filtered_out = {"draft_or_archived": 0, "muted_space": 0, "low_vector_score": 0}
+    session_isolated = 0
     results: list[SearchHitOut] = []
     preview: list[RelaxedSearchHitOut] = []
     for hit in candidates.results:
         if hit.status != "active" and not (include_drafts and hit.status == "draft"):
             filtered_out["draft_or_archived"] += 1
+            continue
+        item_space = spaces_by_id.get(hit.space_id) if hit.space_id is not None else None
+        if not is_item_visible(item_space, active_session):
+            session_isolated += 1
             continue
         if hit.space_id in muted_ids:
             filtered_out["muted_space"] += 1
@@ -117,6 +129,8 @@ async def search(
         results.append(hit)
         if len(results) == limit:
             break
+    if session_isolated > 0:
+        filtered_out["session_isolated"] = session_isolated
     response = SearchResponse(
         query=candidates.query,
         mode=candidates.mode,

@@ -106,6 +106,25 @@ def list_presets() -> list[dict[str, Any]]:
     return [dict(p) for p in BUILTIN_PRESETS]
 
 
+def is_item_visible(
+    item_space: Any | None,
+    agent_active_session: dict[str, Any] | None,
+) -> bool:
+    """单一出口可见性判定（检索与 Context Pack 共用）。
+
+    - item_space is None -> True（个人总库）
+    - item_space.kind != "session" -> True（L1/L2/项目/文件夹）
+    - item_space.kind == "session" -> 仅对当前绑定到该 session_id 的 Agent 可见
+    """
+    if item_space is None:
+        return True
+    if getattr(item_space, "kind", None) != "session":
+        return True
+    return bool(
+        agent_active_session and getattr(item_space, "id", None) == agent_active_session.get("session_id")
+    )
+
+
 def get_layer_summary(session: Session) -> dict[str, Any]:
     """统计 L1 个人 / L2 项目 / L3 协作会话 三层记忆分布。"""
     spaces = list(session.scalars(select(KnowledgeSpace)).all())
@@ -408,7 +427,11 @@ def build_layered_context(
             project_space = candidate
 
     base_pack = build_context_pack(
-        session, project=project_space, recent_limit=recent_limit, max_tokens=max_tokens
+        session,
+        project=project_space,
+        recent_limit=recent_limit,
+        max_tokens=max_tokens,
+        agent_active_session=active_session,
     )
 
     l3_items: list[dict[str, Any]] = []

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -32,14 +33,31 @@ def _bounded_block(text: str, limit: int) -> str:
 
 
 def build_context_pack(
-    session: Session, *, project: KnowledgeSpace | None, recent_limit: int, max_tokens: int,
+    session: Session,
+    *,
+    project: KnowledgeSpace | None,
+    recent_limit: int,
+    max_tokens: int,
+    agent_active_session: dict[str, Any] | None = None,
 ) -> dict:
+    from app.services.collaboration_preset import is_item_visible
+
     active = select(KnowledgeItemORM).where(KnowledgeItemORM.status == "active").order_by(
         KnowledgeItemORM.updated_at.desc(), KnowledgeItemORM.id.desc(),
     )
-    folder_spaces = select(KnowledgeSpace.id).where(KnowledgeSpace.name.startswith("文件夹 ·"))
-    visible = active.where(
-        (KnowledgeItemORM.space_id.is_(None)) | KnowledgeItemORM.space_id.not_in(folder_spaces)
+    all_spaces = list(session.scalars(select(KnowledgeSpace)).all())
+    excluded_space_ids = [
+        sp.id
+        for sp in all_spaces
+        if sp.name.startswith("文件夹 ·") or not is_item_visible(sp, agent_active_session)
+    ]
+    visible = (
+        active.where(
+            (KnowledgeItemORM.space_id.is_(None))
+            | KnowledgeItemORM.space_id.not_in(excluded_space_ids)
+        )
+        if excluded_space_ids
+        else active
     )
     preferences = list(session.scalars(visible.where(_tag_filter(_PREFERENCES)).limit(5)))
 

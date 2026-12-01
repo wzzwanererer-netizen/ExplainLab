@@ -153,3 +153,138 @@ def test_clear_all_collaboration_bindings(client: TestClient) -> None:
 
     state = client.get("/api/memory/collaboration/state").raise_for_status().json()
     assert state["bindings"] == []
+
+
+def _seed_session_item(client: TestClient, title: str, participants: list[str], item_title: str, item_content: str) -> tuple[str, str]:
+    sess = client.post(
+        "/api/memory/collaboration/sessions",
+        json={"title": title, "participants": participants, "auto_bind": True},
+    ).raise_for_status().json()
+    item = client.post(
+        "/api/knowledge",
+        json={"title": item_title, "content": item_content, "space_id": sess["session_id"]},
+    ).raise_for_status().json()
+    client.patch(f"/api/knowledge/{item['id']}", json={"status": "active"}).raise_for_status()
+    return sess["session_id"], item["id"]
+
+
+def test_l3_session_invisible_to_unbound_agent_in_search(client: TestClient) -> None:
+    """a) 会话 A 有 1 条 active，agent 未绑定任何会话 -> 检索不到它，且 session_isolated 计数为 1。"""
+    _seed_session_item(
+        client,
+        "机密会话A",
+        ["Antigravity"],
+        "会话A专属密钥策略",
+        "会话A内部联调令牌轮换方案 alpha-secret-901",
+    )
+
+    # MCP 检索（未绑定任何会话的 Claude）
+    mcp_res = _call_mcp(
+        client,
+        "explainlab_search_knowledge",
+        {"query": "会话A专属密钥策略", "agent_name": "Claude"},
+    )
+    assert mcp_res["count"] == 0
+    assert mcp_res["results"] == []
+    assert mcp_res["guardrails"]["filtered_out"]["session_isolated"] == 1
+
+    # HTTP /api/search（未绑定会话的匿名或 Claude 视角）
+    http_res = client.get(
+        "/api/search", params={"query": "会话A专属密钥策略", "agent_name": "Claude"}
+    ).raise_for_status().json()
+    assert http_res["count"] == 0
+    assert http_res["results"] == []
+    assert http_res["guardrails"]["filtered_out"]["session_isolated"] == 1
+
+
+def test_l3_session_visible_to_member_and_isolated_from_other_session(client: TestClient) -> None:
+    """b) agent 绑定会话 A -> 能检索到；改绑会话 B -> 检索不到 A 的。"""
+    sess_a, item_a = _seed_session_item(
+        client,
+        "会话A",
+        ["Codex"],
+        "会话A架构蓝图",
+        "会话A独占架构设计细节 blueprint-alpha",
+    )
+    sess_b, _ = _seed_session_item(
+        client,
+        "会话B",
+        ["Cursor"],
+        "会话B排错记录",
+        "会话B独立排错日志 debug-beta",
+    )
+
+    # Codex 当前绑定会话 A -> MCP 与 HTTP 均可检索到会话 A 条目
+    hit_a_mcp = _call_mcp(
+        client,
+        "explainlab_search_knowledge",
+        {"query": "会话A架构蓝图", "agent_name": "Codex"},
+    )
+    assert hit_a_mcp["count"] == 1
+    assert hit_a_mcp["results"][0]["item_id"] == item_a
+    assert "session_isolated" not in hit_a_mcp["guardrails"]["filtered_out"]
+
+    hit_a_http = client.get(
+        "/api/search", params={"query": "会话A架构蓝图", "agent_name": "Codex"}
+    ).raise_for_status().json()
+    assert hit_a_http["count"] == 1
+    assert hit_a_http["results"][0]["item_id"] == item_a
+
+    # Codex 动态免重启改绑至会话 B -> 立刻检索不到会话 A 的条目
+    client.post(
+        "/api/memory/collaboration/bindings",
+        json={"agent_name": "Codex", "session_id": sess_b},
+    ).raise_for_status()
+    assert sess_a != sess_b
+
+    blocked_mcp = _call_mcp(
+        client,
+        "explainlab_search_knowledge",
+        {"query": "会话A架构蓝图", "agent_name": "Codex"},
+    )
+    assert blocked_mcp["count"] == 0
+    assert blocked_mcp["results"] == []
+    assert blocked_mcp["guardrails"]["filtered_out"]["session_isolated"] == 1
+
+    blocked_http = client.get(
+        "/api/search", params={"query": "会话A架构蓝图", "agent_name": "Codex"}
+    ).raise_for_status().json()
+    assert blocked_http["count"] == 0
+    assert blocked_http["guardrails"]["filtered_out"]["session_isolated"] == 1
+
+
+def test_l3_session_item_excluded_from_unbound_agent_context_pack(client: TestClient) -> None:
+    """c) 会话 A 的条目不出现在未绑定 agent 的 context pack 里；绑定会话 A 的成员可见。"""
+    _seed_session_item(
+        client,
+        "会话A上下文隔离",
+        ["Antigravity"],
+        "会话A私密结论",
+        "仅限会话A成员可见的内部结论 ctx-secret-a",
+    )
+    # 写入一条 L1 个人总库生效条目作为对照
+    l1_item = client.post(
+        "/api/knowledge",
+        json={"title": "个人通用规范", "content": "全端共享的个人通用规范 ctx-public-l1"},
+    ).raise_for_status().json()
+    client.patch(f"/api/knowledge/{l1_item['id']}", json={"status": "active"}).raise_for_status()
+
+    # 未绑定任何会话的 Claude 拉取 context pack -> 包含 L1，不包含会话 A
+    unbound_pack = _call_mcp(
+        client,
+        "explainlab_get_context_pack",
+        {"agent_name": "Claude", "recent_limit": 10},
+    )
+    assert "个人通用规范" in unbound_pack["context"]
+    assert "会话A私密结论" not in unbound_pack["context"]
+    assert "ctx-secret-a" not in unbound_pack["context"]
+
+    # 绑定了会话 A 的 Antigravity 拉取 context pack -> 同时包含 L1 与会话 A
+    member_pack = _call_mcp(
+        client,
+        "explainlab_get_context_pack",
+        {"agent_name": "Antigravity", "recent_limit": 10},
+    )
+    assert "个人通用规范" in member_pack["context"]
+    assert "会话A私密结论" in member_pack["context"]
+

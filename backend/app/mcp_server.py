@@ -23,10 +23,12 @@ import os
 import re
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
 
+from app.services.collaboration_preset import is_item_visible
 from app.services.memory_archive import MAX_ARCHIVE_BYTES
 
 PROTOCOL_VERSION = "2024-11-05"
@@ -104,6 +106,10 @@ TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "query": {"type": "string", "description": "检索关键词或问题"},
                 "space_id": {"type": "string", "description": "可选，限定知识空间 ID"},
+                "agent_name": {
+                    "type": "string",
+                    "description": "可选，当前调用方 Agent 名称（用于 L3 协作会话可见性隔离）",
+                },
                 "mode": {
                     "type": "string",
                     "enum": ["hybrid", "fts", "vector"],
@@ -170,6 +176,10 @@ TOOLS: list[dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "project_space_id": {"type": "string", "description": "可选的项目空间 ID"},
+                "agent_name": {
+                    "type": "string",
+                    "description": "可选，当前调用方 Agent 名称（用于 L3 协作会话可见性隔离）",
+                },
                 "recent_limit": {"type": "integer", "minimum": 1, "maximum": 30},
                 "max_tokens": {"type": "integer", "minimum": 1, "maximum": 2000},
             },
@@ -644,8 +654,8 @@ class ExplainLabMCPServer:
         )
         return created_space
 
-    def _fetch_space_map(self) -> dict[str, str]:
-        """获取 {space_id: space_name} 映射；后端不支持或失败时优雅回退空映射。"""
+    def _fetch_space_objects(self) -> dict[str, Any]:
+        """获取 {space_id: SimpleNamespace(id, name, kind)} 映射，供可见性判定与名称展示使用。"""
         try:
             _, spaces = self._request("GET", "/api/spaces")
         except ExplainLabBackendError:
@@ -653,17 +663,26 @@ class ExplainLabMCPServer:
         if not isinstance(spaces, list):
             return {}
         return {
-            sp["id"]: sp["name"]
+            sp["id"]: SimpleNamespace(
+                id=sp["id"],
+                name=sp["name"],
+                kind=sp.get("kind", "project"),
+            )
             for sp in spaces
             if isinstance(sp, dict)
             and isinstance(sp.get("id"), str)
             and isinstance(sp.get("name"), str)
         }
 
+    def _fetch_space_map(self) -> dict[str, str]:
+        """获取 {space_id: space_name} 映射；后端不支持或失败时优雅回退空映射。"""
+        return {sid: sp.name for sid, sp in self._fetch_space_objects().items()}
+
     def _search_knowledge(self, args: dict[str, Any]) -> Any:
-        """执行带 4 道防上下文污染闸门的 MCP 知识检索。"""
+        """执行带防上下文污染闸门与 L3 会话可见性隔离的 MCP 知识检索。"""
         limit = max(1, min(int(args.get("limit") or 8), 30))
         explicit_space_id = args.get("space_id")
+        agent_name = args.get("agent_name")
         include_drafts = bool(args.get("include_drafts", False))
         include_muted_spaces = bool(args.get("include_muted_spaces", False))
         raw_min_score = args.get("min_vector_score")
@@ -688,12 +707,24 @@ class ExplainLabMCPServer:
         if not isinstance(data, dict) or not isinstance(data.get("results"), list):
             return data
 
-        space_map = self._fetch_space_map()
-        filtered_out = {
+        space_objs = self._fetch_space_objects()
+        active_session: dict[str, Any] | None = None
+        if isinstance(agent_name, str) and agent_name.strip():
+            with contextlib.suppress(ExplainLabBackendError):
+                _, route_data = self._request(
+                    "GET",
+                    "/api/memory/collaboration/route",
+                    params={"agent_name": agent_name.strip()},
+                )
+                if isinstance(route_data, dict):
+                    active_session = route_data.get("active_session")
+
+        filtered_out: dict[str, int] = {
             "draft_or_archived": 0,
             "muted_space": 0,
             "low_vector_score": 0,
         }
+        session_isolated = 0
         kept: list[dict[str, Any]] = []
         relaxed_candidates: list[dict[str, Any]] = []
 
@@ -707,10 +738,15 @@ class ExplainLabMCPServer:
                 continue
 
             hit_space_id = hit.get("space_id")
+            space_obj = space_objs.get(str(hit_space_id)) if hit_space_id is not None else None
+            if not is_item_visible(space_obj, active_session):
+                session_isolated += 1
+                continue
+
             if hit_space_id is None:
                 space_name = "个人总知识库"
             else:
-                space_name = space_map.get(str(hit_space_id), "未知空间")
+                space_name = space_obj.name if space_obj is not None else "未知空间"
 
             if (
                 not explicit_space_id
@@ -741,6 +777,9 @@ class ExplainLabMCPServer:
             kept.append(enriched)
             if len(kept) >= limit:
                 break
+
+        if session_isolated > 0:
+            filtered_out["session_isolated"] = session_isolated
 
         result = dict(data)
         result["results"] = kept

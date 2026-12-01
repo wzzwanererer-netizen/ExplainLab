@@ -93,15 +93,22 @@ async def import_archive(
 @router.get("/context-pack")
 def get_context_pack(
     session: Annotated[Session, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
     project_space_id: str | None = None,
+    agent_name: str | None = None,
     recent_limit: Annotated[int, Query(ge=1, le=30)] = 5,
     max_tokens: Annotated[int, Query(ge=1, le=2000)] = 2000,
 ) -> dict[str, Any]:
     project = get_space(session, project_space_id) if project_space_id is not None else None
     if project_space_id is not None and (project is None or project.kind != "project"):
         raise HTTPException(status_code=404, detail="MEMORY_PROJECT_NOT_FOUND")
+    active_session = resolve_agent_active_session(session, settings, agent_name)
     return build_context_pack(
-        session, project=project, recent_limit=recent_limit, max_tokens=max_tokens,
+        session,
+        project=project,
+        recent_limit=recent_limit,
+        max_tokens=max_tokens,
+        agent_active_session=active_session,
     )
 
 
