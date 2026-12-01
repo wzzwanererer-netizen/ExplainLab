@@ -328,8 +328,17 @@ class SearchGuardrailsOut(BaseModel):
     filtered_out: dict[str, int]
 
 
+class RelaxedSearchHitOut(BaseModel):
+    item_id: UUID
+    title: str
+    vector_score: float
+    space_name: str
+
+
 class SearchResponse(SearchCandidatesResponse):
     guardrails: SearchGuardrailsOut
+    relaxed_preview: list[RelaxedSearchHitOut] | None = None
+    hint: str | None = None
 
 
 class ReindexResponse(BaseModel):

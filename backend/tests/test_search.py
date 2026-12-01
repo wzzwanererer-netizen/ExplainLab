@@ -185,16 +185,17 @@ def test_http_search_guardrails_hide_drafts_and_folder_spaces(client: TestClient
     assert [hit["item_id"] for hit in scoped["results"]] == [muted["id"]]
 
 
-def test_http_search_uses_own_vector_floor_and_preserves_fts_hits(client: TestClient) -> None:
-    class ControlledEmbedder(FakeEmbedder):
-        async def embed(self, texts: Sequence[str]) -> list[list[float]]:
-            scores = {"低": 0.35, "中": 0.50}
-            vectors = []
-            for text in texts:
-                score = scores.get(text[0], 1.0)
-                vectors.append([score, sqrt(1 - score**2)])
-            return vectors
+class ControlledEmbedder(FakeEmbedder):
+    async def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        scores = {"低": 0.35, "中": 0.50, "乙": 0.30, "丙": 0.25, "丁": 0.20, "草": 0.39, "哨": 0.38}
+        vectors = []
+        for text in texts:
+            score = scores.get(text[0], 1.0)
+            vectors.append([score, sqrt(1 - score**2)])
+        return vectors
 
+
+def test_http_search_uses_own_vector_floor_and_preserves_fts_hits(client: TestClient) -> None:
     client.app.dependency_overrides[get_embedder] = ControlledEmbedder
     try:
         low = _create(client, "低相关", "正文检索关键字")
@@ -203,6 +204,8 @@ def test_http_search_uses_own_vector_floor_and_preserves_fts_hits(client: TestCl
         response = client.get("/api/search", params=params).raise_for_status().json()
         assert [hit["item_id"] for hit in response["results"]] == [mid["id"]]
         assert response["guardrails"]["filtered_out"]["low_vector_score"] == 1
+        assert "relaxed_preview" not in response and "hint" not in response
+        assert response["results"][0]["space_id"] is None
 
         hybrid = client.get(
             "/api/search", params={**params, "mode": "hybrid"}
@@ -210,5 +213,35 @@ def test_http_search_uses_own_vector_floor_and_preserves_fts_hits(client: TestCl
         hits = {hit["item_id"]: hit for hit in hybrid["results"]}
         assert "fts" in hits[low["id"]]["channels"]
         assert "vector" in hits[low["id"]]["channels"]
+
+    finally:
+        client.app.dependency_overrides.pop(get_embedder, None)
+
+
+def test_http_search_previews_low_vector_hits_only_when_formal_results_empty(
+    client: TestClient,
+) -> None:
+    client.app.dependency_overrides[get_embedder] = ControlledEmbedder
+    try:
+        low = _create(client, "低相关", "内容")
+        params = {"query": "相近关键词", "mode": "vector"}
+        second = _create(client, "乙", "内容")
+        third = _create(client, "丙", "内容")
+        _create(client, "丁", "内容")
+        _create(client, "草稿", "内容", active=False)
+        folder = client.post("/api/spaces", json={"name": "文件夹 · 预览"}).raise_for_status().json()
+        _create(client, "哨兵", "内容", space_id=folder["id"])
+        empty = client.get("/api/search", params=params).raise_for_status().json()
+        assert empty["results"] == [] and empty["count"] == 0
+        assert empty["guardrails"]["filtered_out"] == {
+            "draft_or_archived": 1, "muted_space": 1, "low_vector_score": 4,
+        }
+        assert empty["hint"] == "以下候选相关度低于阈值，未计入结果"
+        assert [hit["item_id"] for hit in empty["relaxed_preview"]] == [
+            low["id"], second["id"], third["id"],
+        ]
+        assert empty["relaxed_preview"][0] == {
+            "item_id": low["id"], "title": "低相关", "vector_score": 0.35, "space_name": "个人总知识库",
+        }
     finally:
         client.app.dependency_overrides.pop(get_embedder, None)

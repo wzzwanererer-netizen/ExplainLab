@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.api.schemas import (
     ReindexResponse,
+    RelaxedSearchHitOut,
     SearchCandidatesResponse,
     SearchGuardrailsOut,
     SearchHitOut,
@@ -79,7 +80,7 @@ async def search_candidates(
     )
 
 
-@router.get("/search", response_model=SearchResponse)
+@router.get("/search", response_model=SearchResponse, response_model_exclude_unset=True)
 async def search(
     session: Annotated[Session, Depends(get_session)],
     embedder: Annotated[Embedder | None, Depends(get_embedder)],
@@ -91,13 +92,13 @@ async def search(
 ) -> SearchResponse:
     candidate_limit = min(max(limit * 3, 24), 100)
     candidates = await search_candidates(session, embedder, query, space_id, candidate_limit, mode)
-    muted_ids = set()
-    if space_id is None:
-        muted_ids = {
-            space.id for space in list_spaces(session) if space.name.strip().startswith("文件夹 ·")
-        }
+    space_names = {space.id: space.name for space in list_spaces(session)}
+    muted_ids = {
+        space_id for space_id, name in space_names.items() if name.strip().startswith("文件夹 ·")
+    } if space_id is None else set()
     filtered_out = {"draft_or_archived": 0, "muted_space": 0, "low_vector_score": 0}
     results: list[SearchHitOut] = []
+    preview: list[RelaxedSearchHitOut] = []
     for hit in candidates.results:
         if hit.status != "active" and not (include_drafts and hit.status == "draft"):
             filtered_out["draft_or_archived"] += 1
@@ -108,11 +109,15 @@ async def search(
         vector_score = hit.channels.get("vector")
         if "fts" not in hit.channels and vector_score is not None and vector_score < HTTP_MIN_VECTOR_SCORE:
             filtered_out["low_vector_score"] += 1
+            name = "个人总知识库" if hit.space_id is None else space_names.get(hit.space_id, "未知空间")
+            preview.append(RelaxedSearchHitOut(
+                item_id=hit.item_id, title=hit.title, vector_score=vector_score, space_name=name
+            ))
             continue
         results.append(hit)
         if len(results) == limit:
             break
-    return SearchResponse(
+    response = SearchResponse(
         query=candidates.query,
         mode=candidates.mode,
         embed_capability=candidates.embed_capability,
@@ -126,6 +131,10 @@ async def search(
             filtered_out=filtered_out,
         ),
     )
+    if not results and preview:
+        response.relaxed_preview = sorted(preview, key=lambda hit: hit.vector_score, reverse=True)[:3]
+        response.hint = "以下候选相关度低于阈值，未计入结果"
+    return response
 
 
 @router.post("/search/reindex", response_model=ReindexResponse)
