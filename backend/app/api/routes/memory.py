@@ -14,6 +14,15 @@ from app.core.config import Settings, get_settings
 from app.db.session import get_session
 from app.dependencies import get_embedder
 from app.models import KnowledgeItemORM
+from app.services.collaboration_preset import (
+    bind_agent_to_session,
+    build_layered_context,
+    clear_all_bindings,
+    close_collaboration_session,
+    create_collaboration_session,
+    get_collaboration_state,
+    resolve_agent_active_session,
+)
 from app.services.context_pack import build_context_pack
 from app.services.memory_archive import MAX_ARCHIVE_BYTES, export_memory_zip
 from app.services.memory_governance import (
@@ -231,3 +240,145 @@ def get_governance_health(
         dedup_threshold=dedup_threshold,
         max_items=max_items,
     )
+
+
+class CollaborationSessionCreateIn(BaseModel):
+    title: str = Field(min_length=1, max_length=180)
+    preset_id: str | None = Field(default=None, max_length=64)
+    participants: list[str] | None = Field(default=None, max_length=20)
+    project_space_id: str | None = None
+    auto_bind: bool = True
+
+
+class CollaborationBindIn(BaseModel):
+    agent_name: str = Field(min_length=1, max_length=100)
+    session_id: str | None = None
+
+
+class CollaborationCloseIn(BaseModel):
+    summary_title: str | None = Field(default=None, max_length=255)
+    summary_content: str | None = None
+    promote_to_space_id: str | None = None
+
+
+@router.get("/collaboration/state")
+def get_collaboration_overview(
+    session: Annotated[Session, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, Any]:
+    """返回三层记忆（L1/L2/L3）汇总、协作预设、协作房间与免重启实时绑定表。"""
+    return get_collaboration_state(session, settings)
+
+
+@router.post("/collaboration/sessions", status_code=201)
+def start_collaboration(
+    payload: CollaborationSessionCreateIn,
+    session: Annotated[Session, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, Any]:
+    """创建 L3 协作房间并可选立即免重启绑定参与 Agent。"""
+    try:
+        result = create_collaboration_session(
+            session,
+            settings,
+            title=payload.title,
+            preset_id=payload.preset_id,
+            participants=payload.participants,
+            project_space_id=payload.project_space_id,
+            auto_bind=payload.auto_bind,
+        )
+        session.commit()
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return result
+
+
+@router.post("/collaboration/bindings")
+def update_collaboration_binding(
+    payload: CollaborationBindIn,
+    session: Annotated[Session, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, Any]:
+    """免重启动态绑定或解绑单个 Agent 的当前 L3 协作房间。"""
+    try:
+        return bind_agent_to_session(
+            session,
+            settings,
+            agent_name=payload.agent_name,
+            session_id=payload.session_id,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc.args[0])) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/collaboration/bindings/clear")
+def clear_collaboration_bindings(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, int]:
+    """一键切换单人隔离模式：解除全部 Agent 的 L3 协作绑定。"""
+    return {"cleared": clear_all_bindings(settings)}
+
+
+@router.get("/collaboration/context")
+def get_collaboration_context(
+    agent_name: Annotated[str, Query(min_length=1, max_length=100)],
+    session: Annotated[Session, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    recent_limit: Annotated[int, Query(ge=1, le=30)] = 5,
+    max_tokens: Annotated[int, Query(ge=1, le=2000)] = 2000,
+) -> dict[str, Any]:
+    """按 L1(个人) + L2(绑定项目) + L3(当前协作房间) 返回防串味分层上下文。"""
+    return build_layered_context(
+        session,
+        settings,
+        agent_name=agent_name,
+        recent_limit=recent_limit,
+        max_tokens=max_tokens,
+    )
+
+
+@router.get("/collaboration/route")
+def resolve_collaboration_route(
+    agent_name: Annotated[str, Query(min_length=1, max_length=100)],
+    session: Annotated[Session, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, Any]:
+    """查询指定 Agent 当前实时绑定的 L3 协作房间（无绑定时返回 active_session=None）。"""
+    active = resolve_agent_active_session(session, settings, agent_name)
+    return {"agent_name": agent_name, "active_session": active}
+
+
+@router.post("/collaboration/sessions/{session_id}/close")
+async def close_collaboration(
+    session_id: str,
+    payload: CollaborationCloseIn,
+    session: Annotated[Session, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    embedder: Annotated[Embedder | None, Depends(get_embedder)],
+) -> dict[str, Any]:
+    """结束 L3 协作房间、自动解绑参与 Agent，并可选沉淀纪要到 L2/L1。"""
+    try:
+        result = close_collaboration_session(
+            session,
+            settings,
+            session_id=session_id,
+            summary_title=payload.summary_title,
+            summary_content=payload.summary_content,
+            promote_to_space_id=payload.promote_to_space_id,
+        )
+        session.commit()
+    except KeyError as exc:
+        session.rollback()
+        raise HTTPException(status_code=404, detail=str(exc.args[0])) from exc
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    promoted_id = result.get("promoted_item_id")
+    if promoted_id:
+        await sync_index(session, embedder, index_ids=[UUID(promoted_id)])
+        session.commit()
+    return result

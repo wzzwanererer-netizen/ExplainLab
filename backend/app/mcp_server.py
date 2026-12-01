@@ -334,6 +334,71 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "explainlab_get_collaboration_context",
+        "description": (
+            "按三层记忆模型（L1 个人 + L2 绑定项目 + L3 当前免重启协作房间）获取防串味上下文。"
+            "不同协作房间与独立模式之间严格隔离。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "agent_name": {"type": "string", "description": "当前调用的 Agent 名称"},
+                "recent_limit": {"type": "integer", "minimum": 1, "maximum": 30},
+                "max_tokens": {"type": "integer", "minimum": 1, "maximum": 2000},
+            },
+            "required": ["agent_name"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "explainlab_start_collaboration",
+        "description": "开启一个 L3 多 Agent 协作房间并免重启绑定参与 Agent（支持内置预设如 dev-pair / arch-review / full-squad）。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "description": "协作房间标题"},
+                "preset_id": {"type": "string", "description": "可选，预设 ID（dev-pair / arch-review / full-squad）"},
+                "participants": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "可选，参与协作的 Agent 名称列表",
+                },
+                "project_space_id": {"type": "string", "description": "可选，关联的 L2 项目空间 ID"},
+                "auto_bind": {"type": "boolean", "description": "是否立即免重启绑定参与 Agent，默认 true"},
+            },
+            "required": ["title"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "explainlab_bind_collaboration",
+        "description": "免重启动态切换某个 Agent 的当前 L3 协作房间（session_id 传 null 或省略则退回独立隔离模式）。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "agent_name": {"type": "string", "description": "Agent 名称"},
+                "session_id": {"type": ["string", "null"], "description": "目标协作房间 ID，传 null 表示解绑"},
+            },
+            "required": ["agent_name"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "explainlab_close_collaboration",
+        "description": "结束 L3 协作房间并自动解绑全部参与 Agent，可选将协作纪要沉淀到 L2 项目空间或 L1 个人总库。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "session_id": {"type": "string", "description": "协作房间 ID"},
+                "summary_title": {"type": "string", "description": "可选，沉淀纪要标题"},
+                "summary_content": {"type": "string", "description": "可选，沉淀纪要正文"},
+                "promote_to_space_id": {"type": "string", "description": "可选，沉淀目标空间 ID（传 main 写入主库）"},
+            },
+            "required": ["session_id"],
+            "additionalProperties": False,
+        },
+    },
+    {
         "name": "explainlab_update_knowledge",
         "description": (
             "更新已有知识条目的标题、正文或状态。"
@@ -797,8 +862,26 @@ class ExplainLabMCPServer:
             target_space_id: str | None = None
 
             if isinstance(raw_space_id, str) and raw_space_id.strip():
-                if raw_space_id.strip().lower() != "main":
-                    target_space_id = raw_space_id.strip()
+                stripped = raw_space_id.strip()
+                if stripped.lower() == "session":
+                    _, route_data = self._request(
+                        "GET",
+                        "/api/memory/collaboration/route",
+                        params={"agent_name": agent_name},
+                    )
+                    active_session = route_data.get("active_session")
+                    if active_session and active_session.get("space_id"):
+                        target_space_id = active_session["space_id"]
+                        resolved_space = {
+                            "id": active_session["space_id"],
+                            "name": active_session["space_name"],
+                            "kind": "session",
+                        }
+                    elif auto_agent_space and args.get("agent_name"):
+                        resolved_space = self._ensure_agent_space(agent_name)
+                        target_space_id = resolved_space["id"]
+                elif stripped.lower() != "main":
+                    target_space_id = stripped
             elif auto_agent_space and args.get("agent_name"):
                 resolved_space = self._ensure_agent_space(agent_name)
                 target_space_id = resolved_space["id"]
@@ -942,6 +1025,41 @@ class ExplainLabMCPServer:
         if name == "explainlab_governance_health":
             params = {k: v for k, v in args.items() if v is not None}
             _, data = self._request("GET", "/api/memory/governance/health", params=params)
+            return data
+
+        if name == "explainlab_get_collaboration_context":
+            params = {k: v for k, v in args.items() if v is not None}
+            _, data = self._request("GET", "/api/memory/collaboration/context", params=params)
+            return data
+
+        if name == "explainlab_start_collaboration":
+            body = {k: v for k, v in args.items() if v is not None}
+            _, data = self._request("POST", "/api/memory/collaboration/sessions", json_body=body)
+            return data
+
+        if name == "explainlab_bind_collaboration":
+            _, data = self._request(
+                "POST",
+                "/api/memory/collaboration/bindings",
+                json_body={
+                    "agent_name": args["agent_name"],
+                    "session_id": args.get("session_id"),
+                },
+            )
+            return data
+
+        if name == "explainlab_close_collaboration":
+            session_id = args["session_id"]
+            body = {
+                k: v
+                for k, v in args.items()
+                if k != "session_id" and v is not None
+            }
+            _, data = self._request(
+                "POST",
+                f"/api/memory/collaboration/sessions/{session_id}/close",
+                json_body=body,
+            )
             return data
 
         if name == "explainlab_update_knowledge":
