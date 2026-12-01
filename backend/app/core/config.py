@@ -102,6 +102,22 @@ class Settings(BaseSettings):
     embed_api_key: SecretStr | None = None
     embed_model: str | None = None
 
+    # V3.2 阶段 3 记忆治理：逗号分隔的受信任 Agent 名单（环境变量 EXPLAINLAB_TRUSTED_AGENTS）。
+    # 名单内 Agent 写入默认 active（24h 内可一键降回草稿）；名单外默认 draft。
+    explainlab_trusted_agents: str = ""
+
+    @property
+    def trusted_agents(self) -> list[str]:
+        raw = self.explainlab_trusted_agents or ""
+        seen: set[str] = set()
+        out: list[str] = []
+        for part in raw.split(","):
+            name = part.strip()
+            if name and name.lower() not in seen:
+                seen.add(name.lower())
+                out.append(name)
+        return out
+
     @field_validator(*_OPTIONAL_MODEL_FIELDS, mode="before")
     @classmethod
     def _empty_string_to_none(cls, value: object) -> object:

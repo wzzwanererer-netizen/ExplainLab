@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import json
 import os
 import re
@@ -241,7 +242,20 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "activate": {
                     "type": "boolean",
-                    "description": "是否直接标记为生效（active）；默认 false（先存为草稿 draft）",
+                    "description": (
+                        "是否直接标记为生效（active）；不传时按受信任 Agent 白名单自动判定"
+                        "（白名单内自动生效，否则存为草稿 draft）"
+                    ),
+                },
+                "check_duplicates": {
+                    "type": "boolean",
+                    "description": (
+                        "写入前是否执行同空间 0.92 阈值去重检查（只提示不覆盖，否定词/数值/日期/版本差异强制放行）"
+                    ),
+                },
+                "force_create": {
+                    "type": "boolean",
+                    "description": "当 check_duplicates=true 发现疑似重复时，设为 true 可强制继续新建",
                 },
                 "related_to": {
                     "type": "array",
@@ -266,6 +280,56 @@ TOOLS: list[dict[str, Any]] = [
                 },
             },
             "required": ["title", "content"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "explainlab_check_duplicates",
+        "description": (
+            "检查目标空间中是否存在与候选内容高度相似（默认 >=0.92）的疑似重复条目。"
+            "仅返回候选与建议动作，不会自动合并或覆盖；若否定词/数值/日期/版本号存在差异则强制不判重。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "description": "候选知识标题"},
+                "content": {"type": "string", "description": "候选知识正文"},
+                "space_id": {"type": "string", "description": "可选，目标知识空间 ID（不传表示个人总知识库）"},
+                "threshold": {"type": "number", "minimum": 0.5, "maximum": 1.0},
+                "exclude_id": {"type": "string", "description": "可选，排除的条目 ID"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+            },
+            "required": ["title", "content"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "explainlab_demote_knowledge",
+        "description": (
+            "将 24 小时内自动生效（或新建生效）的 active 条目一键快速降级回 draft，立即退出默认检索。"
+            "超过 24 小时窗口将返回 409 DEMOTE_WINDOW_EXPIRED。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "item_id": {"type": "string", "description": "知识条目 ID"},
+                "reason": {"type": "string", "description": "可选，降级原因说明"},
+            },
+            "required": ["item_id"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "explainlab_governance_health",
+        "description": "获取记忆库治理健康度巡检报告：疑似重复对、长期未命中/待复查条目、24 小时内可快速降级条目。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "space_id": {"type": "string", "description": "可选，限定单个空间 ID"},
+                "stale_days": {"type": "integer", "minimum": 1, "maximum": 365},
+                "dedup_threshold": {"type": "number", "minimum": 0.5, "maximum": 1.0},
+                "max_items": {"type": "integer", "minimum": 1, "maximum": 200},
+            },
             "additionalProperties": False,
         },
     },
@@ -739,6 +803,28 @@ class ExplainLabMCPServer:
                 resolved_space = self._ensure_agent_space(agent_name)
                 target_space_id = resolved_space["id"]
 
+            if args.get("check_duplicates") is True and not args.get("force_create"):
+                dup_payload: dict[str, Any] = {
+                    "title": args["title"],
+                    "content": args["content"],
+                }
+                if target_space_id is not None:
+                    dup_payload["space_id"] = target_space_id
+                _, dup_check = self._request(
+                    "POST", "/api/memory/governance/check-duplicates", json_body=dup_payload
+                )
+                if dup_check.get("has_duplicates"):
+                    return {
+                        "recorded": False,
+                        "suspected_duplicates": dup_check.get("suspected_duplicates", []),
+                        "guard_protected": dup_check.get("guard_protected", []),
+                        "threshold": dup_check.get("threshold", 0.92),
+                        "hint": (
+                            "检测到同空间疑似重复条目（未自动合并或覆盖）。"
+                            "请确认跳过、更新已有条目，或传入 force_create=true 强制新建。"
+                        ),
+                    }
+
             create_payload: dict[str, Any] = {
                 "title": args["title"],
                 "content": args["content"],
@@ -761,8 +847,23 @@ class ExplainLabMCPServer:
                 },
             )
 
+            explicit_activate = args.get("activate")
+            should_activate = explicit_activate is True
+            auto_activated_by_trust = False
+            if explicit_activate is None:
+                with contextlib.suppress(ExplainLabBackendError):
+                    _, trust_data = self._request("GET", "/api/memory/governance/trust")
+                    trusted_names = {
+                        str(n).strip().lower()
+                        for n in (trust_data.get("trusted_agents") or [])
+                        if str(n).strip()
+                    }
+                    if agent_name.lower() in trusted_names:
+                        should_activate = True
+                        auto_activated_by_trust = True
+
             activation: dict[str, Any] | None = None
-            if args.get("activate"):
+            if should_activate:
                 status_code, patch_data = self._request(
                     "PATCH",
                     f"/api/knowledge/{item_id}",
@@ -772,7 +873,23 @@ class ExplainLabMCPServer:
                     activation = {"state": "pending_review", "review": patch_data}
                 else:
                     created = patch_data
-                    activation = {"state": "active"}
+                    if auto_activated_by_trust:
+                        with contextlib.suppress(ExplainLabBackendError):
+                            self._request(
+                                "POST",
+                                f"/api/memory/governance/items/{item_id}/stamp",
+                                json_body={
+                                    "source_agent": agent_name,
+                                    "auto_activated": True,
+                                },
+                            )
+                        activation = {
+                            "state": "active",
+                            "auto_activated": True,
+                            "trusted_agent": agent_name,
+                        }
+                    else:
+                        activation = {"state": "active"}
 
             linked_relations: list[Any] = []
             for rel in args.get("related_to") or []:
@@ -798,6 +915,34 @@ class ExplainLabMCPServer:
                 "activation": activation,
                 "relations_created": linked_relations,
             }
+
+        if name == "explainlab_check_duplicates":
+            payload: dict[str, Any] = {
+                "title": args["title"],
+                "content": args["content"],
+            }
+            for key in ("space_id", "threshold", "exclude_id", "limit"):
+                if key in args and args[key] is not None:
+                    payload[key] = args[key]
+            _, data = self._request(
+                "POST", "/api/memory/governance/check-duplicates", json_body=payload
+            )
+            return data
+
+        if name == "explainlab_demote_knowledge":
+            item_id = args["item_id"]
+            body: dict[str, Any] = {}
+            if args.get("reason"):
+                body["reason"] = args["reason"]
+            _, data = self._request(
+                "POST", f"/api/memory/governance/items/{item_id}/demote", json_body=body
+            )
+            return data
+
+        if name == "explainlab_governance_health":
+            params = {k: v for k, v in args.items() if v is not None}
+            _, data = self._request("GET", "/api/memory/governance/health", params=params)
+            return data
 
         if name == "explainlab_update_knowledge":
             item_id = args["item_id"]

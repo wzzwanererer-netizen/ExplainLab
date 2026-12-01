@@ -38,6 +38,7 @@ class HealthResponse(BaseModel):
     # configured / not_configured。端点是否真正支持 /embeddings（supported/unsupported）
     # 由只读探测脚本 scripts/probe_embed.py、/api/search/reindex 与检索降级如实判定。
     embed_adapter: str
+    trusted_agents: list[str] = []
     timestamp: datetime
 
 
@@ -70,5 +71,6 @@ def health(
         database=database,
         model_adapter=settings.model_provider or "not_configured",
         embed_adapter="configured" if build_embed_adapter(settings) else "not_configured",
+        trusted_agents=settings.trusted_agents,
         timestamp=datetime.now(UTC),
     )
