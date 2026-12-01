@@ -35,6 +35,46 @@ jobs:
       - name: Run pytest (backend + knowledge-core)
         run: uv run pytest -o addopts="--import-mode=importlib"
 
+  postgres-integration:
+    name: PostgreSQL Integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: explainlab_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d explainlab_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/explainlab_test
+      PYTHONPATH: ${{ github.workspace }}/backend:${{ github.workspace }}/knowledge-core/src
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python workspace dependencies
+        run: uv sync --locked
+
+      - name: Migrate PostgreSQL database
+        working-directory: backend
+        run: uv run alembic upgrade head
+
+      - name: Run full pytest suite with PostgreSQL integration tests
+        env:
+          EXPLAINLAB_PG_TEST_URL: ${{ env.DATABASE_URL }}
+        run: uv run pytest -o addopts="--import-mode=importlib"
+
   frontend-and-desktop:
     name: Frontend & Electron Check (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
