@@ -261,14 +261,122 @@ export async function handleDemoRequest(
     const health: HealthResponse = {
       status: "ok",
       app: "ExplainLab",
-      version: "2.0.0-qoder-sites-demo",
-      environment: "qoder-sites-preview",
+      version: "3.2.0-preview",
+      environment: "static-preview",
       database: { connected: true, dialect: "sqlite (demo)", error: null },
       model_adapter: "demo-preview",
       embed_adapter: "configured",
+      trusted_agents: ["Antigravity", "Codex", "Claude"],
       timestamp: new Date().toISOString(),
     };
     return okJson(health);
+  }
+
+  if (cleanPath === "/api/memory/governance/trust") {
+    return okJson({
+      trusted_agents: ["Antigravity", "Codex", "Claude"],
+      demote_window_hours: 24,
+      dedup_threshold: 0.92,
+    });
+  }
+
+  if (cleanPath === "/api/memory/governance/health") {
+    return okJson({
+      summary: {
+        total_items: demoItems.length,
+        active_items: demoItems.filter((i) => i.status === "active").length,
+        draft_items: demoItems.filter((i) => i.status === "draft").length,
+        never_hit_items: 1,
+        stale_items: 0,
+        duplicate_pairs: 0,
+        demotable_recent_items: 1,
+      },
+      stale_days: 30,
+      dedup_threshold: 0.92,
+      duplicate_pairs: [],
+      stale_candidates: [],
+      recent_auto_activated: [
+        {
+          item_id: demoItems[0]?.id ?? "k1",
+          title: demoItems[0]?.title ?? "三层记忆与免重启协作架构",
+          space_id: null,
+          source_agent: "Antigravity",
+          auto_activated_at: NOW,
+          demotable_until: NOW,
+        },
+      ],
+    });
+  }
+
+  if (cleanPath === "/api/memory/collaboration/state") {
+    return okJson({
+      layers: {
+        l1_personal: { spaces: 1, items: demoItems.length },
+        l2_project: { spaces: Math.max(0, demoSpaces.length - 1), items: 2 },
+        l3_session: { spaces: 1, items: 1 },
+      },
+      presets: [
+        {
+          id: "dev-pair",
+          name: "双核开发协作",
+          description: "Antigravity 与 Codex 共享同一 L3 协作房间，适合前后端联调与分阶段接棒。",
+          participants: ["Antigravity", "Codex"],
+          layer_policy: "L1 + L2(绑定项目) + L3(当前协作房间)",
+        },
+        {
+          id: "arch-review",
+          name: "架构评审团",
+          description: "Antigravity、Claude 与 DeepSeek 联合评审方案、边界风险与验收标准。",
+          participants: ["Antigravity", "Claude", "DeepSeek"],
+          layer_policy: "L1 + L2(绑定项目) + L3(评审房间)",
+        },
+        {
+          id: "full-squad",
+          name: "全员联合作战",
+          description: "多端 Agent 同步进入同一个协作上下文，适合大型迭代与全量交接。",
+          participants: ["Antigravity", "Codex", "Claude", "Cursor"],
+          layer_policy: "L1 + L2(绑定项目) + L3(联合作战室)",
+        },
+        {
+          id: "solo-focus",
+          name: "单人隔离模式",
+          description: "解除所有 Agent 的 L3 协作绑定，各 Agent 回归独立空间，彻底杜绝串味。",
+          participants: [],
+          layer_policy: "L1 + L2(独立空间)",
+        },
+      ],
+      sessions: [
+        {
+          session_id: "demo-session-1",
+          space_id: "demo-session-1",
+          title: "V3.2 前后端联调",
+          space_name: "协作 · V3.2 前后端联调",
+          preset_id: "dev-pair",
+          project_space_id: null,
+          participants: ["Antigravity", "Codex"],
+          bound_agents: ["Antigravity", "Codex"],
+          status: "active",
+          item_count: 1,
+          summary_item_id: null,
+          created_at: NOW,
+          closed_at: null,
+        },
+      ],
+      bindings: [
+        {
+          agent_name: "Antigravity",
+          session_id: "demo-session-1",
+          session_title: "V3.2 前后端联调",
+          updated_at: NOW,
+        },
+        {
+          agent_name: "Codex",
+          session_id: "demo-session-1",
+          session_title: "V3.2 前后端联调",
+          updated_at: NOW,
+        },
+      ],
+    });
   }
 
   if (cleanPath === "/api/spaces" && method === "GET") {

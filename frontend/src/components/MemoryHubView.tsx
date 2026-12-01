@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import type {
   CollaborationPreset,
@@ -53,6 +53,7 @@ export function MemoryHubView({
   // 结束协作沉淀对话框（行内展开）
   const [closingSessionId, setClosingSessionId] = useState<string | null>(null);
   const [closeSummary, setCloseSummary] = useState("");
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const projectSpaces = useMemo(
     () => spaces.filter((s) => s.kind === "project"),
@@ -193,6 +194,38 @@ export function MemoryHubView({
     }
   };
 
+  const handleImportZip = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setBusyAction("import");
+    setError(null);
+    setNotice(null);
+    try {
+      const buf = await file.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      let binary = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      }
+      const res = await api.importMemoryArchive(btoa(binary));
+      const restored = res.collaboration_restored;
+      const collabTip =
+        restored && (restored.sessions_restored > 0 || restored.bindings_restored > 0)
+          ? `，恢复 ${restored.sessions_restored} 个协作房间与 ${restored.bindings_restored} 条 Agent 绑定`
+          : "";
+      setNotice(
+        `导入完成：新增 ${res.created} 条、更新 ${res.updated} 条、去重 ${res.deduplicated} 条${collabTip}。`,
+      );
+      onSpacesChanged?.();
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "导入记忆备份包失败");
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const activeSessions = useMemo(
     () => (collab?.sessions ?? []).filter((s) => s.status === "active"),
     [collab],
@@ -240,6 +273,26 @@ export function MemoryHubView({
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".zip,application/zip"
+            className="hidden"
+            onChange={(e) => void handleImportZip(e)}
+          />
+          <button
+            type="button"
+            disabled={busyAction === "import"}
+            onClick={() => importInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-60"
+            style={{
+              background: "var(--nf-bg-surface)",
+              border: "1px solid var(--nf-border-default)",
+              color: "var(--nf-text-primary)",
+            }}
+          >
+            {busyAction === "import" ? "导入中…" : "导入备份 ZIP"}
+          </button>
           <a
             href="/api/memory/archive"
             download="explainlab-memory.zip"

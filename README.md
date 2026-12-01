@@ -59,6 +59,12 @@
 7. **全原生 Windows 桌面体验**
    - Electron 无边框集成标题栏 + 系统托盘常驻 + 开机静默自启 + `Ctrl + K` 全局瞬搜 + 可视化「模型与 Key 设置」（支持 DeepSeek、通义千问、智谱 GLM、Kimi、SiliconFlow 及本地免费 Ollama）。
 
+8. **V3.2 记忆中枢 · 三层记忆免重启协作 & 记忆治理护栏**
+   - **三层隔离不串味（L1 个人 / L2 项目 / L3 协作会话）**：单一出口可见性判定 `is_item_visible` 覆盖 `build_context_pack`、`GET /api/search` 与 MCP `explainlab_search_knowledge`，非成员 Agent 无法检索或读取其他协作房间的 `active` 记忆（透明计入 `filtered_out.session_isolated`）；
+   - **免重启预设协作控制台（`Alt + 8`）**：内置「双核开发协作 / 架构评审团 / 全员联合作战 / 单人隔离模式」4 套预设，前端一键切换任意 Agent 的当前协作房间，**无需修改客户端配置或重启**；结束房间时自动解绑防串味并可选一键沉淀纪要至 L2/L1；
+   - **记忆治理双护栏**：支持 `EXPLAINLAB_TRUSTED_AGENTS` 受信任写入白名单与 **24 小时快速降级后悔药**（一键退回草稿立即退出默认检索）；支持同空间 **0.92 疑似去重**（只提示不覆盖，否定词/数值/日期/版本号不同强制放行）与记忆健康度巡检；
+   - **一键脱敏 ZIP 跨机迁移**：导出包自动脱敏密钥/Token 并携带 `collaboration_bindings.json`，换机导入时一键恢复知识图谱、版本历史与活跃协作绑定。
+
 ---
 
 ## 架构概览

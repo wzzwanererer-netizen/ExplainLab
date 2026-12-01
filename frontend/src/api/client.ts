@@ -800,4 +800,19 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload ?? {}),
     }),
+
+  importMemoryArchive: (archiveBase64: string, allowRedactedOverwrite = false) =>
+    request<{
+      created: number;
+      updated: number;
+      deduplicated: number;
+      skipped: { item_id: string; title: string; reason: string }[];
+      collaboration_restored?: { sessions_restored: number; bindings_restored: number };
+    }>("/api/memory/archive", {
+      method: "POST",
+      body: JSON.stringify({
+        archive_base64: archiveBase64,
+        allow_redacted_overwrite: allowRedactedOverwrite,
+      }),
+    }),
 };
