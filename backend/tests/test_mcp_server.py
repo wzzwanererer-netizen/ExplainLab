@@ -357,8 +357,7 @@ def test_mcp_search_anti_pollution_guardrails_and_overrides() -> None:
     assert open_payload["count"] == len(raw_results)
 
 
-def test_mcp_search_draft_fallback_when_no_active_hits() -> None:
-    """当 active 零命中时，自动回退召回高质量非静音草稿，仍屏蔽 archived 与静音空间。"""
+def test_mcp_search_drafts_require_explicit_opt_in() -> None:
     spaces_payload = [
         {"id": "sp-dsh", "name": "Agent · DSH", "kind": "project"},
         {"id": "sp-desk", "name": "文件夹 · 桌面", "kind": "project"},
@@ -392,6 +391,12 @@ def test_mcp_search_draft_fallback_when_no_active_hits() -> None:
             "status": "draft",
             "channels": {"vector": 0.85},
         },
+        {
+            "item_id": "k-unknown",
+            "title": "条目没有状态",
+            "space_id": "sp-dsh",
+            "channels": {"fts": -1.0},
+        },
     ]
 
     def handler(req: httpx.Request) -> httpx.Response:
@@ -411,21 +416,31 @@ def test_mcp_search_draft_fallback_when_no_active_hits() -> None:
         return httpx.Response(404)
 
     server = _make_server(handler)
-    resp = server.handle_message(
-        {
-            "jsonrpc": "2.0",
-            "id": 30,
-            "method": "tools/call",
-            "params": {
-                "name": "explainlab_search_knowledge",
-                "arguments": {"query": "CampusSafetyAgent 接手后下一步该做什么"},
-            },
-        }
-    )
-    assert resp is not None
-    assert resp["result"]["isError"] is False
-    payload = json.loads(resp["result"]["content"][0]["text"])
-    assert [r["item_id"] for r in payload["results"]] == ["k-dsh-draft-good"]
-    assert payload["guardrails"]["draft_fallback_used"] is True
-    assert payload["guardrails"]["filtered_out"]["muted_space"] == 1
-    assert payload["guardrails"]["filtered_out"]["low_vector_score"] == 1
+
+    def search(**options: object) -> dict:
+        resp = server.handle_message(
+            {
+                "jsonrpc": "2.0",
+                "id": 30,
+                "method": "tools/call",
+                "params": {
+                    "name": "explainlab_search_knowledge",
+                    "arguments": {"query": "CampusSafetyAgent 接手后下一步该做什么", **options},
+                },
+            }
+        )
+        assert resp is not None
+        assert resp["result"]["isError"] is False
+        return json.loads(resp["result"]["content"][0]["text"])
+
+    default = search()
+    assert default["results"] == []
+    assert default["count"] == 0
+    assert default["guardrails"]["draft_fallback_used"] is False
+    assert default["guardrails"]["filtered_out"]["draft_or_archived"] == 5
+
+    explicit = search(include_drafts=True)
+    assert [r["item_id"] for r in explicit["results"]] == ["k-dsh-draft-good"]
+    assert explicit["guardrails"]["draft_fallback_used"] is False
+    assert explicit["guardrails"]["filtered_out"]["muted_space"] == 1
+    assert explicit["guardrails"]["filtered_out"]["low_vector_score"] == 1
