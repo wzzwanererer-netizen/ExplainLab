@@ -94,6 +94,59 @@ def _save_state(settings: Settings, state: dict[str, Any]) -> None:
     tmp.replace(path)
 
 
+def export_collaboration_bindings_bytes(settings: Settings) -> bytes | None:
+    """导出当前 collaboration_bindings.json（用于随记忆 ZIP 迁移至新机）。"""
+    path = _state_path(settings)
+    if not path.exists():
+        return None
+    state = _load_state(settings)
+    if not state["sessions"] and not state["bindings"]:
+        return None
+    return json.dumps(state, ensure_ascii=False, indent=2).encode("utf-8")
+
+
+def restore_collaboration_bindings(
+    session: Session,
+    settings: Settings,
+    raw_bytes: bytes,
+) -> dict[str, int]:
+    """导入记忆 ZIP 时安全恢复协作房间元数据与 Agent 绑定（仅恢复库中存在的 session 空间）。"""
+    try:
+        incoming = json.loads(raw_bytes.decode("utf-8"))
+    except Exception:
+        return {"sessions_restored": 0, "bindings_restored": 0}
+    if not isinstance(incoming, dict):
+        return {"sessions_restored": 0, "bindings_restored": 0}
+
+    valid_session_ids = set(
+        session.scalars(select(KnowledgeSpace.id).where(KnowledgeSpace.kind == "session")).all()
+    )
+    current = _load_state(settings)
+    sessions_restored = 0
+    bindings_restored = 0
+
+    for sid, meta in (incoming.get("sessions") or {}).items():
+        if isinstance(sid, str) and sid in valid_session_ids and isinstance(meta, dict):
+            current["sessions"][sid] = meta
+            sessions_restored += 1
+
+    for key, info in (incoming.get("bindings") or {}).items():
+        if not isinstance(key, str) or not isinstance(info, dict):
+            continue
+        sid = info.get("session_id")
+        meta = current["sessions"].get(sid) if isinstance(sid, str) else None
+        if isinstance(sid, str) and sid in valid_session_ids and meta and meta.get("status") == "active":
+            current["bindings"][key] = info
+            bindings_restored += 1
+
+    if sessions_restored or bindings_restored:
+        _save_state(settings, current)
+    return {
+        "sessions_restored": sessions_restored,
+        "bindings_restored": bindings_restored,
+    }
+
+
 def _normalize_agent(agent_name: str) -> str:
     return agent_name.strip()
 

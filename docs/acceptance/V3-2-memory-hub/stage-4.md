@@ -38,7 +38,10 @@ npm run typecheck
 npm run build
 ```
 
-## 验证边界
+## 验证边界与换机行为说明
 
-- 协作绑定状态存储于 `settings.data_dir / "collaboration_bindings.json"`，零 Alembic 迁移，测试夹具按 `tmp_path` 天然隔离。
-- 实连 PostgreSQL 与跨分支合并发布（阶段 5）待用户确认后执行。
+- **L3 会话可见性单一出口**：`is_item_visible(item_space, agent_active_session)` 统一应用于 `build_context_pack`、`GET /api/search` 及 MCP `explainlab_search_knowledge`；非成员 Agent 检索时直接丢弃非所属 `kind="session"` 条目并在 `guardrails.filtered_out.session_isolated` 计数。
+- **换机与迁移行为**：
+  - 导出记忆 ZIP（`GET /api/memory/archive` / `explainlab_export_knowledge`）时，若本地存在 `collaboration_bindings.json`，会自动随 `memory.json` 一并打入 ZIP 根目录；`memory.json` 同时支持 `kind="session"` 空间的完整导出与导入。
+  - 新机导入 ZIP（`POST /api/memory/archive` / `explainlab_import_knowledge`）时，自动校验并恢复库中存在的 `session` 空间元数据及对应 `status="active"` 房间的 Agent 实时绑定（返回 `collaboration_restored` 计数），失效或已关闭房间的绑定不会被误恢复。换机后只需把目标 Agent 连上新机 ExplainLab，即可免重启继续原协作房间与 L3 隔离语义。
+- 实连 PostgreSQL 与跨分支合并发布（阶段 5）待审计确认后执行。

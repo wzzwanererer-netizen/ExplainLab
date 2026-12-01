@@ -165,7 +165,11 @@ def _export_item(
     return record
 
 
-def export_memory_zip(session: Session) -> bytes:
+def export_memory_zip(
+    session: Session,
+    *,
+    collaboration_bindings: bytes | None = None,
+) -> bytes:
     """Serialize selected memory rows with explicit text redaction and no database writes."""
     redact = _ExportRedaction()
     spaces = [
@@ -214,12 +218,15 @@ def export_memory_zip(session: Session) -> bytes:
     }
     manifest = json.dumps(archive, ensure_ascii=False).encode()
     report = redact.report().encode()
-    if len(manifest) + len(report) > MAX_MANIFEST_BYTES:
+    extra_size = len(collaboration_bindings) if collaboration_bindings else 0
+    if len(manifest) + len(report) + extra_size > MAX_MANIFEST_BYTES:
         raise ValueError("MEMORY_ARCHIVE_TOO_LARGE")
     result = BytesIO()
     with ZipFile(result, "w", compression=ZIP_DEFLATED) as zip_file:
         zip_file.writestr("memory.json", manifest)
         zip_file.writestr("redaction-report.txt", report)
+        if collaboration_bindings:
+            zip_file.writestr("collaboration_bindings.json", collaboration_bindings)
     if result.tell() > MAX_ARCHIVE_BYTES:
         raise ValueError("MEMORY_ARCHIVE_TOO_LARGE")
     return result.getvalue()

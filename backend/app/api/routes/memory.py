@@ -20,6 +20,7 @@ from app.services.collaboration_preset import (
     clear_all_bindings,
     close_collaboration_session,
     create_collaboration_session,
+    export_collaboration_bindings_bytes,
     get_collaboration_state,
     resolve_agent_active_session,
 )
@@ -44,9 +45,15 @@ router = APIRouter(prefix="/memory", tags=["memory"])
 
 
 @router.get("/archive")
-def export_archive(session: Annotated[Session, Depends(get_session)]) -> Response:
+def export_archive(
+    session: Annotated[Session, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> Response:
     try:
-        archive = export_memory_zip(session)
+        archive = export_memory_zip(
+            session,
+            collaboration_bindings=export_collaboration_bindings_bytes(settings),
+        )
     except ValueError as exc:
         if str(exc) != "MEMORY_ARCHIVE_TOO_LARGE":
             raise
@@ -67,12 +74,16 @@ class MemoryArchiveIn(BaseModel):
 async def import_archive(
     payload: MemoryArchiveIn,
     session: Annotated[Session, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
     embedder: Annotated[Embedder | None, Depends(get_embedder)],
 ) -> dict[str, Any]:
     try:
         data = base64.b64decode(payload.archive_base64, validate=True)
         report, index_ids = merge_memory_zip(
-            session, data, allow_redacted_overwrite=payload.allow_redacted_overwrite,
+            session,
+            data,
+            allow_redacted_overwrite=payload.allow_redacted_overwrite,
+            settings=settings,
         )
         session.commit()
     except binascii.Error as exc:

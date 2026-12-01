@@ -1,11 +1,17 @@
 from __future__ import annotations
 
+import base64
 import json
+from io import BytesIO
+from zipfile import ZipFile
 
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
+from app.db.session import session_scope
 from app.mcp_server import ExplainLabMCPServer
+from app.models import KnowledgeItemORM, KnowledgeSpace
+from app.services.collaboration_preset import COLLAB_STATE_FILENAME
 
 
 def _call_mcp(client: TestClient, name: str, arguments: dict) -> dict:
@@ -287,4 +293,56 @@ def test_l3_session_item_excluded_from_unbound_agent_context_pack(client: TestCl
     )
     assert "个人通用规范" in member_pack["context"]
     assert "会话A私密结论" in member_pack["context"]
+
+
+def test_archive_export_and_import_restores_collaboration_bindings(
+    settings: Settings, client: TestClient
+) -> None:
+    """换机迁移：导出 ZIP 携带 collaboration_bindings.json，清空后导入完整恢复会话绑定与隔离。"""
+    sess_id, item_id = _seed_session_item(
+        client,
+        "跨机迁移会话",
+        ["Codex"],
+        "迁移会话专属条目",
+        "验证换机导入后 Codex 仍自动绑定该会话 migrate-l3-888",
+    )
+
+    exported = client.get("/api/memory/archive").raise_for_status().content
+    with ZipFile(BytesIO(exported)) as zf:
+        assert COLLAB_STATE_FILENAME in zf.namelist()
+
+    # 模拟换机：清空所有知识与 session 空间，并删除本地 collaboration_bindings.json
+    with session_scope() as session:
+        session.query(KnowledgeItemORM).delete()
+        session.query(KnowledgeSpace).filter(KnowledgeSpace.kind == "session").delete()
+    bindings_file = settings.data_dir / COLLAB_STATE_FILENAME
+    if bindings_file.exists():
+        bindings_file.unlink()
+
+    # 新机导入 ZIP
+    imported = client.post(
+        "/api/memory/archive",
+        json={"archive_base64": base64.b64encode(exported).decode("ascii")},
+    ).raise_for_status().json()
+    assert imported["collaboration_restored"] == {
+        "sessions_restored": 1,
+        "bindings_restored": 1,
+    }
+
+    # 导入后 Codex 的绑定已自动恢复，能搜到该 L3 条目；未绑定的 Claude 仍隔离不可见
+    codex_hit = client.get(
+        "/api/search", params={"query": "迁移会话专属条目", "agent_name": "Codex"}
+    ).raise_for_status().json()
+    assert codex_hit["count"] == 1
+    assert codex_hit["results"][0]["item_id"] == item_id
+
+    claude_miss = client.get(
+        "/api/search", params={"query": "迁移会话专属条目", "agent_name": "Claude"}
+    ).raise_for_status().json()
+    assert claude_miss["count"] == 0
+    assert claude_miss["guardrails"]["filtered_out"]["session_isolated"] == 1
+
+    state = client.get("/api/memory/collaboration/state").raise_for_status().json()
+    assert any(b["agent_name"] == "Codex" and b["session_id"] == sess_id for b in state["bindings"])
+
 

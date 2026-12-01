@@ -15,12 +15,17 @@ from pydantic import BaseModel, Field, JsonValue, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings
 from app.models import (
     KnowledgeItemORM,
     KnowledgeRelationORM,
     KnowledgeSpace,
     KnowledgeVersionORM,
     SourceRefORM,
+)
+from app.services.collaboration_preset import (
+    COLLAB_STATE_FILENAME,
+    restore_collaboration_bindings,
 )
 from app.services.memory_archive import (
     ARCHIVE_FORMAT,
@@ -40,7 +45,7 @@ class MemoryArchiveError(ValueError):
 class _Space(BaseModel):
     id: UUID
     name: str = Field(min_length=1, max_length=200)
-    kind: Literal["personal", "project"]
+    kind: Literal["personal", "project", "session"]
     description: str | None
     created_at: datetime
     updated_at: datetime
@@ -103,9 +108,11 @@ def _read_archive(payload: bytes) -> _Archive:
     try:
         with ZipFile(BytesIO(payload)) as archive:
             members = archive.infolist()
-            if sorted(member.filename for member in members) != [
-                "memory.json", "redaction-report.txt",
-            ]:
+            names = sorted(member.filename for member in members)
+            if names not in (
+                ["memory.json", "redaction-report.txt"],
+                sorted(["memory.json", "redaction-report.txt", COLLAB_STATE_FILENAME]),
+            ):
                 raise MemoryArchiveError("MEMORY_ARCHIVE_INVALID")
             if sum(member.file_size for member in members) > MAX_MANIFEST_BYTES:
                 raise MemoryArchiveError("MEMORY_ARCHIVE_TOO_LARGE")
@@ -284,8 +291,26 @@ def _merge_graph(
         row.created_at = version.created_at
 
 
+def _read_collaboration_bindings(payload: bytes) -> bytes | None:
+    try:
+        with ZipFile(BytesIO(payload)) as zip_file:
+            if COLLAB_STATE_FILENAME not in zip_file.namelist():
+                return None
+            with zip_file.open(COLLAB_STATE_FILENAME) as stream:
+                raw = stream.read(1024 * 1024 + 1)
+                if len(raw) > 1024 * 1024:
+                    return None
+                return raw
+    except (BadZipFile, KeyError, ZipDataError):
+        return None
+
+
 def merge_memory_zip(
-    session: Session, payload: bytes, *, allow_redacted_overwrite: bool = False,
+    session: Session,
+    payload: bytes,
+    *,
+    allow_redacted_overwrite: bool = False,
+    settings: Settings | None = None,
 ) -> tuple[dict[str, Any], list[UUID]]:
     archive = _read_archive(payload)
     rows = {
@@ -365,4 +390,10 @@ def merge_memory_zip(
         ):
             tags.set_item_tags(item.id, item.tags)
     _merge_graph(session, archive, mapped, skipped_ids, db_versions)
+    if settings is not None:
+        raw_bindings = _read_collaboration_bindings(payload)
+        if raw_bindings is not None:
+            report["collaboration_restored"] = restore_collaboration_bindings(
+                session, settings, raw_bindings
+            )
     return report, index_ids
