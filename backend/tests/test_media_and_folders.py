@@ -129,6 +129,24 @@ async def test_folder_watcher_scans_multimodal_and_deduplicates(tmp_path: Path) 
     db.close()
 
 
+@pytest.mark.asyncio
+async def test_folder_watcher_merges_only_sibling_document_formats(tmp_path: Path) -> None:
+    root = tmp_path / "watched"
+    for name in ("first", "second"):
+        (root / name).mkdir(parents=True)
+        (root / name / "report.docx").write_bytes(b"document")
+    (root / "first" / "report.pdf").write_bytes(b"pdf sibling")
+    (root / "first" / "report.txt").write_text("independent note", encoding="utf-8")
+    data_dir = tmp_path / "data"
+    with _make_session() as db:
+        folder = add_watched_folder(db, data_dir, path=str(root))
+        report = await scan_watched_folder(db, None, data_dir=data_dir, folder_id=folder.id)
+
+    ids = {Path(item.file_path).relative_to(root).as_posix(): item.id for item in report.created_items}
+    assert ids["first/report.docx"] == ids["first/report.pdf"]
+    assert len(set(ids.values())) == 3
+
+
 def test_doc_preview_docx_xlsx_csv_pptx_and_library(tmp_path: Path) -> None:
     data_dir = tmp_path / "data"
 

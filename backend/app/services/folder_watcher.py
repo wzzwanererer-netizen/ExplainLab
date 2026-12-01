@@ -91,6 +91,7 @@ _TEXT_EXTS = frozenset(
 _IMAGE_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif"})
 _AV_EXTS = frozenset({".mp3", ".wav", ".m4a", ".ogg", ".flac", ".mp4", ".webm", ".mov"})
 _DOC_EXTS = frozenset({".docx", ".doc", ".pdf", ".xlsx", ".xls", ".pptx", ".ppt", ".zip"})
+_TWIN_DOC_EXTS = _DOC_EXTS - {".zip"}
 _SUPPORTED_EXTS = _TEXT_EXTS | _IMAGE_EXTS | _AV_EXTS | _DOC_EXTS
 
 MAX_SCAN_FILE_BYTES = 25 * 1024 * 1024  # 超过 25 MB 的超大文件跳过，避免卡顿
@@ -397,12 +398,18 @@ async def scan_watched_folder(
         _save_state(data_dir, state)
         return report
 
-    existing_by_title = {
-        row.title.strip().lower(): row
+    existing_by_uri = {
+        source.uri: row
         for row in session.scalars(
             select(KnowledgeItemORM).where(KnowledgeItemORM.space_id == folder.space_id)
         ).all()
+        for source in row.source_refs
+        if source.source_type == SourceType.DOCUMENT and source.uri is not None
     }
+    twins_by_stem: dict[Path, list[Path]] = {}
+    for path in files:
+        if path.suffix.lower() in _TWIN_DOC_EXTS:
+            twins_by_stem.setdefault(path.with_suffix(""), []).append(path)
     repo = SQLAlchemyKnowledgeRepository(session)
     media_root = vacuum_media_dir(data_dir)
     attachable_exts = _AV_EXTS | _DOC_EXTS | {".csv"}
@@ -415,7 +422,16 @@ async def scan_watched_folder(
         title = fpath.stem[:100]
         report.scanned_files += 1
 
-        existing_row = existing_by_title.get(title.lower())
+        source_uri = fpath.as_uri()
+        existing_row = existing_by_uri.get(source_uri)
+        if existing_row is None and ext in _TWIN_DOC_EXTS:
+            sibling_ids = {
+                existing_by_uri[twin.as_uri()].id: existing_by_uri[twin.as_uri()]
+                for twin in twins_by_stem[fpath.with_suffix("")]
+                if twin.suffix.lower() != ext and twin.as_uri() in existing_by_uri
+            }
+            if len(sibling_ids) == 1:
+                existing_row = next(iter(sibling_ids.values()))
         if existing_row is not None:
             # 同名不同格式（例如 论文.docx 与 论文.pdf）：直接将孪生文件合并挂载到同一张知识卡片下
             if ext in attachable_exts:
@@ -438,6 +454,7 @@ async def scan_watched_folder(
                         )
                     except Exception as exc:
                         report.errors.append(f"{rel_display}: {type(exc).__name__}")
+                        continue
                 else:
                     report.skipped_files += 1
             else:
@@ -513,7 +530,7 @@ async def scan_watched_folder(
                 source_refs=[
                     SourceRef(
                         source_type=SourceType.DOCUMENT,
-                        uri=fpath.as_uri(),
+                        uri=source_uri,
                         excerpt=str(fpath),
                     )
                 ],
@@ -521,7 +538,7 @@ async def scan_watched_folder(
             saved = repo.save(item)
             saved_orm = session.get(KnowledgeItemORM, str(saved.id))
             if saved_orm is not None:
-                existing_by_title[title.lower()] = saved_orm
+                existing_by_uri[source_uri] = saved_orm
 
             # 音视频、Office/PDF 文档或 ZIP 同步挂载到多模态媒体面板，卡片内即可直接原位阅读/播放
             if attach_av or ext in _DOC_EXTS or ext == ".csv":
