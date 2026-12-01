@@ -180,6 +180,10 @@ M5 回归项（全部完成并真实验证）：
 - **保留边界**：ATT-11 的 24h ORP 收敛仍属 B5，未实现；共享引用并发删除的 ORP 兜底仍属 B5；SQLite 逻辑租约、PG 租约行 TTL 不授权接管、下载同句柄不消除外部原地改写 TOCTOU、SQLite GC 历史排序问题等风险继续按 B1/B2 历史记录保留。
 - **状态推进**：B1 PASS、B2 PASS、**B3 READY FOR DEVELOPMENT**。B3 前置冻结契约与验收决策继续有效；本轮未进入 B3，不实施 B3/B4/B5。
 
+## V3.2 · 记忆中枢
+
+- 阶段 2 流转已通过本地门禁，等待复核。见 [阶段 2 验收报告](docs/acceptance/V3-2-memory-hub/stage-2.md)。阶段 3 和阶段 4 未开始。
+
 ## 长期架构约束（所有里程碑必须遵守）
 
 1. Knowledge Core 独立于 ExplainLab 前端，未来复用于 Nesti。
