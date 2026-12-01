@@ -6,7 +6,7 @@ import hashlib
 import json
 from datetime import datetime
 from io import BytesIO
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 from zipfile import BadZipFile, ZipFile
 from zlib import error as ZipDataError
@@ -29,6 +29,7 @@ from app.services.memory_archive import (
     MAX_MANIFEST_BYTES,
     REDACTED,
 )
+from app.services.repositories_v2 import SQLAlchemyTagRepository
 from knowledge_core.domain.entities import KnowledgeStatus, RelationOrigin, RelationType, SourceType
 
 
@@ -61,6 +62,7 @@ class _Item(BaseModel):
     content: str
     status: KnowledgeStatus
     extra_metadata: JsonValue
+    tags: list[Annotated[str, Field(min_length=1, max_length=100)]] | None = None
     source_refs: list[_Ref]
     created_at: datetime
     updated_at: datetime
@@ -302,6 +304,7 @@ def merge_memory_zip(
         "created": 0, "updated": 0, "deduplicated": 0, "skipped": [],
         "overwritten_with_redacted": 0, "archive_unusable": False,
     }
+    tags = SQLAlchemyTagRepository(session)
     mapped: dict[str, str] = {}
     skipped_ids: set[str] = set()
     index_ids: list[UUID] = []
@@ -311,6 +314,8 @@ def merge_memory_zip(
         conflict = saved is not None and _item_conflicts(
             item, saved, incoming_versions.get(item.id, []), db_versions,
         )
+        if saved is not None and item.tags is not None and _has_marker(item.tags):
+            conflict = conflict or item.tags != tags.list_item_tags(item.id)
         if conflict and not allow_redacted_overwrite:
             report["skipped"].append({
                 "item_id": source, "title": item.title, "reason": "redacted_conflict",
@@ -351,5 +356,13 @@ def merge_memory_zip(
         key_to_id[key] = source
         index_ids.append(item.id)
     session.flush()
+    for item in archive.knowledge:
+        if (
+            item.tags is not None
+            and str(item.id) not in skipped_ids
+            and mapped[str(item.id)] == str(item.id)
+            and item.tags != tags.list_item_tags(item.id)
+        ):
+            tags.set_item_tags(item.id, item.tags)
     _merge_graph(session, archive, mapped, skipped_ids, db_versions)
     return report, index_ids

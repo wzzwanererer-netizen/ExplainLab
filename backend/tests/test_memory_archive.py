@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from uuid import UUID, uuid4
 from zipfile import ZipFile
 
 from fastapi.testclient import TestClient
@@ -12,6 +13,7 @@ from sqlalchemy import delete, func, select
 from app.db.session import session_scope
 from app.mcp_server import ExplainLabMCPServer
 from app.models import KnowledgeItemORM, KnowledgeRelationORM, KnowledgeSpace, KnowledgeVersionORM
+from app.services.repositories_v2 import SQLAlchemyTagRepository
 
 
 def test_mcp_exports_memory_zip_with_copy_only_redaction(
@@ -131,6 +133,8 @@ def test_roundtrip_new_library_and_repeated_import_preserve_counts(
             item_id=ids[0], version=1, title="旧标题", content="历史正文",
         ))
 
+        SQLAlchemyTagRepository(session).set_item_tags(UUID(ids[0]), ["偏好"])
+
     def counts() -> tuple[int, int, int]:
         with session_scope() as session:
             models = (KnowledgeItemORM, KnowledgeRelationORM, KnowledgeVersionORM)
@@ -155,6 +159,8 @@ def test_roundtrip_new_library_and_repeated_import_preserve_counts(
     after_repeat2 = counts()
     assert repeat1["created"] == repeat2["created"] == 0
     assert before == after_first == after_repeat1 == after_repeat2
+    with session_scope() as session:
+        assert SQLAlchemyTagRepository(session).list_item_tags(UUID(ids[0])) == ["偏好"]
     print(f"条目/关系/版本 {before} → 清空 {empty} → 导入 {after_first} "
           f"→ 重复一 {after_repeat1} → 重复二 {after_repeat2}")
     hits = client.get(
@@ -207,8 +213,6 @@ def test_same_id_redaction_skips_only_conflicts_unless_explicitly_overwritten(
 def test_archive_deduplicates_different_ids_with_same_space_title_content(
     client: TestClient, tmp_path: Path,
 ) -> None:
-    from uuid import uuid4
-
     item = client.post(
         "/api/knowledge", json={"title": "重复标题", "content": "完全一致的正文"},
     ).raise_for_status().json()

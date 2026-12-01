@@ -14,10 +14,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import (
+    ItemTagORM,
     KnowledgeItemORM,
     KnowledgeRelationORM,
     KnowledgeSpace,
     KnowledgeVersionORM,
+    TagORM,
 )
 from knowledge_core.domain.entities import utcnow
 
@@ -114,6 +116,10 @@ class _ExportRedaction:
         return "\n".join(lines) + "\n"
 
 
+def redact_memory_text(text: str) -> str:
+    return _ExportRedaction().field("context", "text", text)
+
+
 def _record(
     row: Any,
     fields: tuple[str, ...],
@@ -133,7 +139,9 @@ def _record(
     return record
 
 
-def _export_item(row: KnowledgeItemORM, redact: _ExportRedaction) -> dict[str, Any]:
+def _export_item(
+    row: KnowledgeItemORM, redact: _ExportRedaction, tags: list[str],
+) -> dict[str, Any]:
     owner = f"knowledge:{row.id}"
     record = _record(
         row, ("id", "space_id", "title", "content", "status", "created_at", "updated_at"),
@@ -144,6 +152,7 @@ def _export_item(row: KnowledgeItemORM, redact: _ExportRedaction) -> dict[str, A
     except (TypeError, ValueError):
         metadata = row.extra_metadata
     record["extra_metadata"] = redact.field(owner, "extra_metadata", metadata)
+    record["tags"] = redact.field(owner, "tags", tags)
     record["source_refs"] = []
     for ref in sorted(row.source_refs, key=lambda source: source.id):
         data = _record(
@@ -166,8 +175,15 @@ def export_memory_zip(session: Session) -> bytes:
         )
         for row in session.scalars(select(KnowledgeSpace).order_by(KnowledgeSpace.id))
     ]
+    tags: dict[str, list[str]] = defaultdict(list)
+    for item_id, name in session.execute(
+        select(ItemTagORM.item_id, TagORM.name)
+        .join(TagORM, TagORM.id == ItemTagORM.tag_id)
+        .order_by(TagORM.name)
+    ):
+        tags[item_id].append(name)
     items = [
-        _export_item(row, redact)
+        _export_item(row, redact, tags[row.id])
         for row in session.scalars(select(KnowledgeItemORM).order_by(KnowledgeItemORM.id))
     ]
     relations = [

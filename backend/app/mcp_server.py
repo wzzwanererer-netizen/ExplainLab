@@ -163,6 +163,19 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "explainlab_get_context_pack",
+        "description": "取得入场上下文，包括生效的近期知识、偏好和指定项目摘要，最多 2000 字。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_space_id": {"type": "string", "description": "可选的项目空间 ID"},
+                "recent_limit": {"type": "integer", "minimum": 1, "maximum": 30},
+                "max_tokens": {"type": "integer", "minimum": 1, "maximum": 2000},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
         "name": "explainlab_list_knowledge",
         "description": (
             "新 agent 接入时用本工具做全量吸收；search 仅用于相关性检索。"
@@ -678,6 +691,10 @@ class ExplainLabMCPServer:
                 Path(args["input_path"]),
                 allow_redacted_overwrite=args.get("allow_redacted_overwrite") is True,
             )
+
+        if name == "explainlab_get_context_pack":
+            _, data = self._request("GET", "/api/memory/context-pack", params=args)
+            return data
 
         if name == "explainlab_list_knowledge":
             params = {}
