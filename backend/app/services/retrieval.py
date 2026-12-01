@@ -13,18 +13,19 @@ Core 不绑定数据库。
 
 from __future__ import annotations
 
+import heapq
 import json
 import logging
 import math
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import select, text
+from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
 
-from app.models import KnowledgeVectorORM
+from app.models import KnowledgeItemORM, KnowledgeVectorORM
 from app.services.knowledge import SQLAlchemyKnowledgeRepository
-from knowledge_core.domain.entities import KnowledgeItem, utcnow
+from knowledge_core.domain.entities import KnowledgeItem, KnowledgeStatus, utcnow
 from knowledge_core.model_adapter import ModelAdapterError
 from knowledge_core.ports import Embedder, FullTextIndex, VectorStore
 from knowledge_core.retrieval.hybrid import HybridRetrievalService
@@ -187,13 +188,40 @@ class JsonVectorStore:
             self._session.delete(row)
             self._session.flush()
 
-    def query(self, vector: list[float], limit: int) -> list[tuple[UUID, float]]:
-        rows = self._session.scalars(select(KnowledgeVectorORM)).all()
-        hits = [
-            (UUID(r.item_id), _cosine(vector, json.loads(r.vector))) for r in rows
-        ]
-        hits.sort(key=lambda kv: kv[1], reverse=True)
-        return hits[:limit]
+    def query(
+        self,
+        vector: list[float],
+        limit: int,
+        *,
+        space_id: str | None = None,
+        include_unassigned: bool = False,
+    ) -> list[tuple[UUID, float]]:
+        if not vector or limit <= 0:
+            return []
+        stmt = (
+            select(KnowledgeVectorORM.item_id, KnowledgeVectorORM.vector)
+            .join(KnowledgeItemORM, KnowledgeItemORM.id == KnowledgeVectorORM.item_id)
+            .where(
+                KnowledgeItemORM.status != KnowledgeStatus.ARCHIVED,
+                KnowledgeVectorORM.dim == len(vector),
+            )
+            .order_by(KnowledgeVectorORM.item_id)
+            .execution_options(yield_per=256)
+        )
+        if space_id is not None:
+            in_space = KnowledgeItemORM.space_id == space_id
+            if include_unassigned:
+                in_space = or_(in_space, KnowledgeItemORM.space_id.is_(None))
+            stmt = stmt.where(in_space)
+
+        with self._session.execute(stmt) as rows:
+            hits = (
+                (item_id, _cosine(vector, json.loads(raw_vector))) for item_id, raw_vector in rows
+            )
+            return [
+                (UUID(item_id), score)
+                for item_id, score in heapq.nlargest(limit, hits, key=lambda hit: hit[1])
+            ]
 
 
 # 向后兼容别名：既有测试与文档以 SQLiteVectorStore 引用该通用实现。
@@ -260,12 +288,25 @@ def build_retrieval_service(
     *,
     personal_space_id: str | None = None,
 ) -> HybridRetrievalService:
+    vectors = JsonVectorStore(session)
+
+    def scoped_vector_query(
+        vector: list[float], limit: int, space_id: str | None
+    ) -> list[tuple[UUID, float]]:
+        return vectors.query(
+            vector,
+            limit,
+            space_id=space_id,
+            include_unassigned=space_id is not None and space_id == personal_space_id,
+        )
+
     return HybridRetrievalService(
         SQLAlchemyKnowledgeRepository(session),
         build_full_text_index(session),
-        build_vector_store(session),
+        vectors,
         embedder,
         personal_space_id=personal_space_id,
+        scoped_vector_query=scoped_vector_query,
     )
 
 

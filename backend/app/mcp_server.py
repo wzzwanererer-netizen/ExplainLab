@@ -30,7 +30,7 @@ SERVER_INFO = {
 }
 
 DEFAULT_API_URL = "http://127.0.0.1:8000"
-DEFAULT_MIN_VECTOR_SCORE = 0.55
+DEFAULT_MIN_VECTOR_SCORE = 0.40
 
 _MUTED_SPACE_PREFIXES = ("文件夹 ·", "folder ·")
 _MUTED_SPACE_ZH_KEYWORDS = ("测试", "沙箱", "临时")
@@ -120,7 +120,7 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "number",
                     "minimum": 0,
                     "maximum": 1,
-                    "description": "纯向量召回的最低相似度阈值，默认 0.55；低于阈值且全文未命中关键词的结果将被过滤",
+                    "description": "纯向量召回的最低相似度阈值，默认 0.40；低于阈值且全文未命中关键词的结果将被过滤",
                 },
             },
             "required": ["query"],
@@ -508,9 +508,7 @@ class ExplainLabMCPServer:
                 continue
 
             status = hit.get("status")
-            if status == "archived" or (
-                not include_drafts and status is not None and status != "active"
-            ):
+            if status != "active" and not (include_drafts and status == "draft"):
                 filtered_out["draft_or_archived"] += 1
                 continue
 
@@ -540,6 +538,7 @@ class ExplainLabMCPServer:
 
             enriched = dict(hit)
             enriched["space_name"] = space_name
+
             kept.append(enriched)
             if len(kept) >= limit:
                 break
@@ -551,6 +550,7 @@ class ExplainLabMCPServer:
             "include_drafts": include_drafts,
             "include_muted_spaces": include_muted_spaces,
             "min_vector_score": min_vector_score,
+            "draft_fallback_used": False,
             "filtered_out": filtered_out,
         }
         return result
