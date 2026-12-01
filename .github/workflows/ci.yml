@@ -35,6 +35,7 @@ jobs:
       - name: Run pytest (backend + knowledge-core)
         run: uv run pytest -o addopts="--import-mode=importlib"
 
+  # TODO: This local revision has not run in GitHub Actions. Verify the PostgreSQL job before release.
   postgres-integration:
     name: PostgreSQL Integration
     runs-on: ubuntu-latest
