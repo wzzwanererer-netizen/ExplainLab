@@ -9,6 +9,8 @@ from pathlib import Path
 from uuid import UUID
 
 import pytest
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -22,6 +24,7 @@ from app.services.doc_preview import (
     parse_zip_preview,
 )
 from app.services.folder_watcher import (
+    MAX_SCAN_FILE_BYTES,
     add_watched_folder,
     delete_watched_folder,
     extract_file_text,
@@ -46,6 +49,25 @@ def _make_session() -> Session:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
     return sessionmaker(bind=engine)()
+
+
+def _write_pdf(path: Path, text: str) -> None:
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=300, height=200)
+    font = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+        }
+    )
+    page[NameObject("/Resources")] = DictionaryObject(
+        {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
+    )
+    content = DecodedStreamObject()
+    content.set_data(f"BT /F1 12 Tf 30 150 Td ({text}) Tj ET".encode("ascii"))
+    page.replace_contents(content.flate_encode())
+    writer.write(path)
 
 
 def test_media_save_list_range_delete_lifecycle(tmp_path: Path) -> None:
@@ -142,16 +164,52 @@ async def test_folder_watcher_merges_only_sibling_document_formats(tmp_path: Pat
     for name in ("first", "second"):
         (root / name).mkdir(parents=True)
         (root / name / "report.docx").write_bytes(b"document")
-    (root / "first" / "report.pdf").write_bytes(b"pdf sibling")
+    _write_pdf(root / "first" / "report.pdf", "attached telescope calibration")
     (root / "first" / "report.txt").write_text("independent note", encoding="utf-8")
     data_dir = tmp_path / "data"
     with _make_session() as db:
         folder = add_watched_folder(db, data_dir, path=str(root))
         report = await scan_watched_folder(db, None, data_dir=data_dir, folder_id=folder.id)
+        hits = SQLiteFullTextIndex(db).search("telescope calibration", 5)
 
     ids = {Path(item.file_path).relative_to(root).as_posix(): item.id for item in report.created_items}
     assert ids["first/report.docx"] == ids["first/report.pdf"]
     assert len(set(ids.values())) == 3
+    assert [str(item_id) for item_id, _ in hits] == [ids["first/report.pdf"]]
+
+
+@pytest.mark.asyncio
+async def test_folder_pdf_body_is_searchable(tmp_path: Path) -> None:
+    root = tmp_path / "watched"
+    root.mkdir()
+    marker = "radiant orbit calibration"
+    pdf = root / "report.pdf"
+    _write_pdf(pdf, marker)
+    assert marker.encode("ascii") not in pdf.read_bytes()
+    (root / "corrupt.pdf").write_bytes(b"%PDF-1.7\ninvalid")
+    with (root / "oversized.pdf").open("wb") as oversized:
+        oversized.truncate(MAX_SCAN_FILE_BYTES + 1)
+    ppt = root / "presentation.pptx"
+    with zipfile.ZipFile(ppt, "w") as archive:
+        archive.writestr(
+            "ppt/slides/slide1.xml",
+            '<p:sld xmlns:p="urn:p" xmlns:a="urn:a"><a:p><a:t>stellar slide text</a:t></a:p></p:sld>',
+        )
+
+    data_dir = tmp_path / "data"
+    with _make_session() as db:
+        folder = add_watched_folder(db, data_dir, path=str(root))
+        report = await scan_watched_folder(db, None, data_dir=data_dir, folder_id=folder.id)
+        ids = {Path(item.file_path).name: item.id for item in report.created_items}
+        assert set(ids) == {"report.pdf", "presentation.pptx"}
+        index = SQLiteFullTextIndex(db)
+        assert [str(item_id) for item_id, _ in index.search(marker, 5)] == [ids["report.pdf"]]
+        assert [str(item_id) for item_id, _ in index.search("stellar slide text", 5)] == [
+            ids["presentation.pptx"]
+        ]
+        assert report.skipped_files == 2
+        assert any("corrupt.pdf: 正文解析失败" in error for error in report.errors)
+        assert f"oversized.pdf: 文件大小超过 {MAX_SCAN_FILE_BYTES} 字节上限" in report.errors
 
 
 @pytest.mark.asyncio

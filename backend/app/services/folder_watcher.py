@@ -15,7 +15,6 @@ import ctypes
 import hashlib
 import json
 import os
-import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -31,6 +30,7 @@ from sqlalchemy.orm import Session
 
 from app.models import KnowledgeItemORM, KnowledgeSpace
 from app.services.agent_hub import sanitize_sensitive_text, vacuum_media_dir
+from app.services.doc_preview import extract_preview_document_text
 from app.services.governance import (
     SQLAlchemyReviewRepository,
     SQLAlchemyVersionRepository,
@@ -103,6 +103,7 @@ _IMAGE_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif"})
 _AV_EXTS = frozenset({".mp3", ".wav", ".m4a", ".ogg", ".flac", ".mp4", ".webm", ".mov"})
 _DOC_EXTS = frozenset({".docx", ".doc", ".pdf", ".xlsx", ".xls", ".pptx", ".ppt", ".zip"})
 _TWIN_DOC_EXTS = _DOC_EXTS - {".zip"}
+_PREVIEW_TEXT_EXTS = frozenset({".pdf", ".pptx", ".ppt"})
 _SUPPORTED_EXTS = _TEXT_EXTS | _IMAGE_EXTS | _AV_EXTS | _DOC_EXTS
 
 MAX_SCAN_FILE_BYTES = 25 * 1024 * 1024  # 超过 25 MB 的超大文件跳过，避免卡顿
@@ -193,10 +194,12 @@ def get_preset_folders() -> list[dict[str, str]]:
     ]
 
 
-def _list_folder_files(folder_path: Path, *, max_depth: int = 3) -> list[Path]:
+def _list_folder_files(
+    folder_path: Path, *, max_depth: int = 3, oversized: list[Path] | None = None
+) -> list[Path]:
     if not folder_path.is_dir():
         return []
-    found: list[Path] = []
+    found: dict[Path, int] = {}
     root_depth = len(folder_path.parts)
     try:
         for dirpath, dirnames, filenames in os.walk(folder_path):
@@ -217,8 +220,11 @@ def _list_folder_files(folder_path: Path, *, max_depth: int = 3) -> list[Path]:
                     continue
                 try:
                     st = fpath.stat()
-                    if 0 < st.st_size <= MAX_SCAN_FILE_BYTES:
-                        found.append(fpath)
+                    if st.st_size > MAX_SCAN_FILE_BYTES:
+                        if oversized is not None:
+                            oversized.append(fpath)
+                    elif st.st_size > 0:
+                        found[fpath] = st.st_mtime_ns
                 except OSError:
                     continue
     except OSError:
@@ -227,13 +233,14 @@ def _list_folder_files(folder_path: Path, *, max_depth: int = 3) -> list[Path]:
     priority_exts = frozenset({".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt", ".pdf", ".csv"})
     return sorted(
         found,
-        key=lambda p: (0 if p.suffix.lower() in priority_exts else 1, -p.stat().st_mtime),
+        key=lambda p: (0 if p.suffix.lower() in priority_exts else 1, -found[p]),
     )
 
 
 def _file_sig(path: Path) -> str:
     st = path.stat()
-    return f"{st.st_mtime_ns}:{st.st_size}"
+    signature = f"{st.st_mtime_ns}:{st.st_size}"
+    return f"{signature}:preview-text" if path.suffix.lower() in _PREVIEW_TEXT_EXTS else signature
 
 
 def list_watched_folders(data_dir: Path) -> list[WatchedFolder]:
@@ -352,33 +359,14 @@ def _extract_docx_text(path: Path) -> str:
         return ""
 
 
-def _extract_pdf_text(path: Path) -> str:
-    try:
-        import pypdf  # type: ignore[import-not-found]
-
-        reader = pypdf.PdfReader(str(path))
-        parts = [(page.extract_text() or "").strip() for page in reader.pages[:15]]
-        return "\n\n".join(p for p in parts if p).strip()
-    except Exception:
-        pass
-    # 纯标准库兜底：尝试抓取未压缩 PDF 文本流中的可读片段
-    try:
-        raw = path.read_bytes()[:512 * 1024]
-        matches = re.findall(rb"\(([^()\\]{4,200})\)", raw)
-        decoded = [m.decode("utf-8", errors="ignore").strip() for m in matches[:80]]
-        return "\n".join(d for d in decoded if d).strip()
-    except Exception:
-        return ""
-
-
 def extract_file_text(path: Path, *, max_chars: int = 8000) -> str:
     ext = path.suffix.lower()
     if ext in _TEXT_EXTS:
         text = path.read_text(encoding="utf-8", errors="ignore").strip()
     elif ext == ".docx":
         text = _extract_docx_text(path)
-    elif ext == ".pdf":
-        text = _extract_pdf_text(path)
+    elif ext in _PREVIEW_TEXT_EXTS:
+        text = extract_preview_document_text(path, max_chars=max_chars)
     else:
         text = ""
     return sanitize_sensitive_text(text[:max_chars])
@@ -396,9 +384,14 @@ async def _document_content(
     relative_path: str,
     folder: WatchedFolder,
     adapter: ModelAdapter | None,
+    *,
+    extracted: str,
+    extra_sections: list[str],
 ) -> str:
-    extracted = extract_file_text(path)
-    body = extracted[:3000] if extracted else f"本地文档文件：`{relative_path}`（暂未提取到纯文本内容）"
+    source_excerpt = extracted if path.suffix.lower() in _PREVIEW_TEXT_EXTS else ""
+    body = source_excerpt or extracted[:3000]
+    if not body:
+        body = f"本地文档文件：`{relative_path}`（暂未提取到纯文本内容）"
     if folder.use_ai_summary and adapter is not None and len(extracted) >= 120:
         try:
             resp = await adapter.generate(
@@ -417,7 +410,9 @@ async def _document_content(
             body = sanitize_sensitive_text(resp.content.strip())
         except Exception:
             body = extracted[:2500]
-    return body + _document_footer(relative_path, folder.name)
+    if source_excerpt and body != source_excerpt:
+        body += f"\n\n{source_excerpt}"
+    return "\n\n".join([body, *extra_sections]) + _document_footer(relative_path, folder.name)
 
 
 def _body_hash(content: str) -> str:
@@ -494,10 +489,27 @@ async def _scan_watched_folder(
 
     cursors: dict[str, str] = state.setdefault("cursors", {})
     body_hashes: dict[str, str] = state.setdefault("body_hashes", {})
-    files = _list_folder_files(root)
-    pending = [f for f in files if cursors.get(str(f.resolve())) != _file_sig(f)][:max_files]
-
     report = FolderScanReport(folder_id=folder_id)
+    oversized: list[Path] = []
+    files = _list_folder_files(root, oversized=oversized)
+    report.skipped_files = len(oversized)
+    report.errors.extend(
+        f"{path.relative_to(root)}: 文件大小超过 {MAX_SCAN_FILE_BYTES} 字节上限"
+        for path in sorted(oversized)
+    )
+    pending: list[tuple[Path, str, str]] = []
+    for path in files:
+        try:
+            fkey = str(path.resolve())
+            sig = _file_sig(path)
+        except OSError as exc:
+            report.skipped_files += 1
+            report.errors.append(f"{path.relative_to(root)}: {type(exc).__name__}")
+            continue
+        if cursors.get(fkey) != sig:
+            pending.append((path, fkey, sig))
+            if len(pending) >= max_files:
+                break
     if not pending:
         raw_folder["last_scan_at"] = datetime.now(UTC).isoformat()
         _save_state(data_dir, state)
@@ -519,19 +531,77 @@ async def _scan_watched_folder(
     media_root = vacuum_media_dir(data_dir)
     attachable_exts = _AV_EXTS | _DOC_EXTS | {".csv"}
 
-    for fpath in pending:
-        fkey = str(fpath.resolve())
-        sig = _file_sig(fpath)
+    parsed: dict[Path, tuple[str, str | None]] = {}
+    rendered: dict[Path, str] = {}
+
+    def preview_text(path: Path) -> tuple[str, str | None]:
+        if path not in parsed:
+            try:
+                if path.stat().st_size > MAX_SCAN_FILE_BYTES:
+                    parsed[path] = ("", f"文件大小超过 {MAX_SCAN_FILE_BYTES} 字节上限")
+                else:
+                    body = extract_file_text(path)
+                    parsed[path] = (body, None if body.strip() else "未提取到正文")
+            except Exception as exc:
+                parsed[path] = ("", f"正文解析失败 ({type(exc).__name__})")
+        return parsed[path]
+
+    async def render_document(path: Path) -> str:
+        if path not in rendered:
+            group = (
+                twins_by_stem.get(path.with_suffix(""), [])
+                if path.suffix.lower() in _TWIN_DOC_EXTS
+                else []
+            )
+            linked = {existing_by_uri[p.as_uri()].id for p in group if p.as_uri() in existing_by_uri}
+            extras: list[str] = []
+            if len(linked) <= 1:
+                for sibling in sorted(group):
+                    if sibling == path or sibling.suffix.lower() not in _PREVIEW_TEXT_EXTS:
+                        continue
+                    body, error = preview_text(sibling)
+                    if error is None:
+                        extras.append(f"> {sibling.name}\n\n{body}")
+            extracted = (
+                preview_text(path)[0] if path.suffix.lower() in _PREVIEW_TEXT_EXTS else extract_file_text(path)
+            )
+            rendered[path] = await _document_content(
+                path,
+                str(path.relative_to(root)),
+                folder,
+                adapter,
+                extracted=extracted,
+                extra_sections=extras,
+            )
+        return rendered[path]
+
+    for fpath, fkey, sig in pending:
         ext = fpath.suffix.lower()
         rel_display = str(fpath.relative_to(root))
         title = fpath.stem[:100]
         report.scanned_files += 1
+        try:
+            if fpath.stat().st_size > MAX_SCAN_FILE_BYTES:
+                report.skipped_files += 1
+                report.errors.append(f"{rel_display}: 文件大小超过 {MAX_SCAN_FILE_BYTES} 字节上限")
+                continue
+        except OSError as exc:
+            report.skipped_files += 1
+            report.errors.append(f"{rel_display}: {type(exc).__name__}")
+            continue
+        if ext in _PREVIEW_TEXT_EXTS:
+            _, error = preview_text(fpath)
+            if error is not None:
+                report.skipped_files += 1
+                report.errors.append(f"{rel_display}: {error}")
+                cursors[fkey] = sig
+                continue
 
         source_uri = fpath.as_uri()
         existing_row = existing_by_uri.get(source_uri)
-        if existing_row is not None and ext in _TEXT_EXTS | {".docx", ".pdf"}:
+        if existing_row is not None and ext in _TEXT_EXTS | _TWIN_DOC_EXTS:
             try:
-                content = await _document_content(fpath, rel_display, folder, adapter)
+                content = await render_document(fpath)
                 item = repo.get(UUID(existing_row.id))
                 assert item is not None
                 with session.begin_nested():
@@ -557,13 +627,29 @@ async def _scan_watched_folder(
                 report.errors.append(f"{rel_display}: {type(exc).__name__}")
             continue
         if existing_row is None and ext in _TWIN_DOC_EXTS:
-            sibling_ids = {
-                existing_by_uri[twin.as_uri()].id: existing_by_uri[twin.as_uri()]
+            siblings = {
+                existing_by_uri[twin.as_uri()].id: twin
                 for twin in twins_by_stem[fpath.with_suffix("")]
                 if twin.suffix.lower() != ext and twin.as_uri() in existing_by_uri
             }
-            if len(sibling_ids) == 1:
-                existing_row = next(iter(sibling_ids.values()))
+            if len(siblings) == 1:
+                primary_path = next(iter(siblings.values()))
+                existing_row = existing_by_uri[primary_path.as_uri()]
+                if ext in _PREVIEW_TEXT_EXTS:
+                    try:
+                        content = await render_document(primary_path)
+                        item = repo.get(UUID(existing_row.id))
+                        assert item is not None
+                        relative = str(primary_path.relative_to(root))
+                        with session.begin_nested():
+                            updated = await _refresh_document(
+                                session, item, content, _document_footer(relative, folder.name), body_hashes
+                            )
+                        if updated or item.content == content:
+                            body_hashes[existing_row.id] = _body_hash(content)
+                    except Exception as exc:
+                        report.errors.append(f"{rel_display}: {type(exc).__name__}")
+                        continue
         if existing_row is not None:
             # 同名不同格式（例如 论文.docx 与 论文.pdf）：直接将孪生文件合并挂载到同一张知识卡片下
             if ext in attachable_exts:
@@ -626,7 +712,7 @@ async def _scan_watched_folder(
             else:
                 kind = "document"
                 attach_av = False
-                content = await _document_content(fpath, rel_display, folder, adapter)
+                content = await render_document(fpath)
 
             item = KnowledgeItem(
                 title=title,

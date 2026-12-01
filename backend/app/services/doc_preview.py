@@ -1,7 +1,6 @@
 """多格式文档结构化预览解析引擎（Word .docx / Excel .xlsx & .csv / PPT .pptx / PDF）。
 
-全部基于 Python 标准库（zipfile + xml.etree.ElementTree + csv）实现，零重型外部依赖，
-100% 离线运行，毫秒级提取标题、段落、表格、多 Sheet 数据、幻灯片要点、备注与内嵌图片。
+Office 预览用标准库解析，PDF 正文用 pypdf 提取，均可离线运行。
 """
 
 from __future__ import annotations
@@ -16,6 +15,8 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 from typing import Any
+
+from pypdf import PdfReader
 
 from app.services.agent_hub import vacuum_media_dir
 from app.services.media import _CODE_EXTS
@@ -269,11 +270,20 @@ def parse_csv_preview(path: Path, *, max_rows: int = 400) -> dict[str, Any]:
     }
 
 
-def parse_pptx_preview(path: Path, data_dir: Path) -> dict[str, Any]:
+def parse_pptx_preview(path: Path, data_dir: Path | None) -> dict[str, Any]:
     """纯标准库解析 .pptx 幻灯片（标题 / 要点 / 表格 / 备注 / 内嵌图片）。"""
     slides: list[dict[str, Any]] = []
     try:
         with zipfile.ZipFile(path) as zf:
+            if data_dir is None:
+                text_bytes = sum(
+                    member.file_size
+                    for member in zf.infolist()
+                    if member.filename.startswith("ppt/")
+                    and member.filename.endswith((".xml", ".rels"))
+                )
+                if text_bytes > 25 * 1024 * 1024:
+                    raise ValueError("PPTX 解压后的 XML 超出采集上限")
             names = set(zf.namelist())
             slide_files = sorted(
                 (n for n in names if re.match(r"^ppt/slides/slide\d+\.xml$", n)),
@@ -331,7 +341,7 @@ def parse_pptx_preview(path: Path, data_dir: Path) -> dict[str, Any]:
                         member = "/".join(parts)
                         if member not in names:
                             continue
-                        if member.startswith("ppt/media/"):
+                        if data_dir is not None and member.startswith("ppt/media/"):
                             url = _store_embedded_image(
                                 data_dir, zf.read(member), Path(member).suffix
                             )
@@ -365,6 +375,35 @@ def parse_pptx_preview(path: Path, data_dir: Path) -> dict[str, Any]:
             "warning": "该文件不是标准 .pptx（可能是老式 .ppt 二进制格式），请下载或用本机 PowerPoint/WPS 打开。",
         }
     return {"kind": "ppt", "slides": slides}
+
+
+def extract_preview_document_text(path: Path, *, max_chars: int) -> str:
+    """提取目录索引用的 PDF 正文或 PPTX 幻灯片文字，不写入预览图片。"""
+    if path.suffix.lower() == ".pdf":
+        parts: list[str] = []
+        remaining = max_chars
+        with path.open("rb") as stream:
+            for page in PdfReader(stream).pages[:15]:
+                text = (page.extract_text() or "").strip()[:remaining]
+                if text:
+                    parts.append(text)
+                    remaining -= len(text) + 2
+                if remaining <= 0:
+                    break
+        return "\n\n".join(parts)
+
+    preview = parse_pptx_preview(path, None)
+    if "warning" in preview:
+        raise ValueError(preview["warning"])
+    lines: list[str] = []
+    for slide in preview["slides"]:
+        title = slide["title"]
+        if title != f"第 {slide['index']} 页":
+            lines.append(title)
+        lines.extend(slide["bullets"])
+        if slide["notes"]:
+            lines.append(slide["notes"])
+    return "\n".join(lines)[:max_chars]
 
 
 def _decode_zip_filename(info: zipfile.ZipInfo) -> str:
