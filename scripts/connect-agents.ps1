@@ -1,11 +1,12 @@
 ﻿<#
 .SYNOPSIS
   检测本机已安装的美国 4 家 + 中国 6 家 Agent，并可选一键注册 ExplainLab 本地 MCP Server。
-  默认仅 Dry-Run 预览，不修改任何文件；加 -Apply 参数才执行写入（自动生成 .bak-explainlab 备份）。
+  默认仅 Dry-Run 预览；加 -Apply 才写入（自动备份），再加 -Warmup 可请求一次本地 Context Pack。
 #>
 param(
   [switch]$Apply,
-  [switch]$InstallRules
+  [switch]$InstallRules,
+  [switch]$Warmup
 )
 
 $ErrorActionPreference = "Stop"
@@ -157,4 +158,15 @@ if (-not ($Apply -or $InstallRules)) {
   Write-Host ""
   Write-Host "确认无误后运行以下命令即可一键接入 MCP + 写入自动记忆规则：" -ForegroundColor Yellow
   Write-Host "  powershell -ExecutionPolicy Bypass -File D:\ExplainLab\scripts\connect-agents.ps1 -Apply"
+}
+
+if ($Warmup -and $Apply) {
+  try {
+    $ContextPack = Invoke-RestMethod -Method Get -Uri "$ApiUrl/api/memory/context-pack" -TimeoutSec 10
+    Write-Host ("[预热] 已读取本地 Context Pack，字符数 " + $ContextPack.characters) -ForegroundColor Green
+  } catch {
+    Write-Warning "ExplainLab Context Pack 预热没有完成。请确认本地后端已启动。"
+  }
+} elseif ($Warmup) {
+  Write-Host "[预热] Dry-Run 不发起请求。使用 -Apply -Warmup 执行接入并预热。"
 }
