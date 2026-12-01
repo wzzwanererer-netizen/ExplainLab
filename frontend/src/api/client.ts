@@ -4,9 +4,11 @@ import type {
   AnalyzeResponse,
   AnswerFeedback,
   ChatCitation,
+  CollaborationStateResponse,
   CompletedTaskSuggestion,
   Conversation,
   ConversationDetail,
+  DemoteItemResult,
   DocPreviewResponse,
   DuplicateCandidate,
   ExperimentAnswerInput,
@@ -17,6 +19,8 @@ import type {
   ExtractResponse,
   FolderPreset,
   FolderScanReport,
+  GovernanceHealthReport,
+  GovernanceTrustInfo,
   GraphOptions,
   GraphResponse,
   GraphUniverseResponse,
@@ -729,4 +733,71 @@ export const api = {
         body: JSON.stringify(payload),
       },
     ),
+
+  // V3.2 阶段 3/4：记忆治理 + 三层记忆免重启预设协作
+  getGovernanceTrust: () => request<GovernanceTrustInfo>("/api/memory/governance/trust"),
+
+  getGovernanceHealth: (opts?: { space_id?: string; stale_days?: number; max_items?: number }) => {
+    const params = new URLSearchParams();
+    if (opts?.space_id) params.set("space_id", opts.space_id);
+    if (opts?.stale_days) params.set("stale_days", String(opts.stale_days));
+    if (opts?.max_items) params.set("max_items", String(opts.max_items));
+    const qs = params.toString();
+    return request<GovernanceHealthReport>(`/api/memory/governance/health${qs ? `?${qs}` : ""}`);
+  },
+
+  demoteMemoryItem: (itemId: string, reason?: string) =>
+    request<DemoteItemResult>(`/api/memory/governance/items/${encodeURIComponent(itemId)}/demote`, {
+      method: "POST",
+      body: JSON.stringify({ reason: reason ?? null }),
+    }),
+
+  getCollaborationState: () => request<CollaborationStateResponse>("/api/memory/collaboration/state"),
+
+  startCollaborationSession: (payload: {
+    title: string;
+    preset_id?: string | null;
+    participants?: string[];
+    project_space_id?: string | null;
+    auto_bind?: boolean;
+  }) =>
+    request<{ session_id: string; space_id: string; title: string; bound_agents: string[] }>(
+      "/api/memory/collaboration/sessions",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    ),
+
+  bindCollaborationAgent: (agentName: string, sessionId: string | null) =>
+    request<{ agent_name: string; session_id: string | null; bound: boolean }>(
+      "/api/memory/collaboration/bindings",
+      {
+        method: "POST",
+        body: JSON.stringify({ agent_name: agentName, session_id: sessionId }),
+      },
+    ),
+
+  clearCollaborationBindings: () =>
+    request<{ cleared: number }>("/api/memory/collaboration/bindings/clear", {
+      method: "POST",
+    }),
+
+  closeCollaborationSession: (
+    sessionId: string,
+    payload?: {
+      summary_title?: string;
+      summary_content?: string;
+      promote_to_space_id?: string | null;
+    },
+  ) =>
+    request<{
+      session_id: string;
+      status: string;
+      unbound_agents: string[];
+      promoted_item_id: string | null;
+    }>(`/api/memory/collaboration/sessions/${encodeURIComponent(sessionId)}/close`, {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
+    }),
 };

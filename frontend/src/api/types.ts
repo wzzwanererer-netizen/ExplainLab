@@ -14,6 +14,7 @@ export interface HealthResponse {
   database: DatabaseHealth;
   model_adapter: string;
   embed_adapter: string;
+  trusted_agents?: string[];
   timestamp: string;
 }
 
@@ -22,7 +23,7 @@ export interface HealthResponse {
 export interface Space {
   id: string;
   name: string;
-  kind: "personal" | "project";
+  kind: "personal" | "project" | "session";
   description: string | null;
   created_at: string;
   updated_at: string;
@@ -646,4 +647,103 @@ export interface CompletedTaskSuggestion {
   label: string;
   preview: string;
   updated_at: string;
+}
+
+/** V3.2 阶段 3/4：记忆治理与三层记忆免重启预设协作 DTO */
+
+export interface GovernanceTrustInfo {
+  trusted_agents: string[];
+  demote_window_hours: number;
+  dedup_threshold: number;
+}
+
+export interface GovernanceDuplicatePair {
+  space_id: string | null;
+  similarity: number;
+  item_a: { id: string; title: string; status: KnowledgeStatus };
+  item_b: { id: string; title: string; status: KnowledgeStatus };
+}
+
+export interface GovernanceStaleCandidate {
+  item_id: string;
+  title: string;
+  space_id: string | null;
+  hit_count: number;
+  last_activity_at: string;
+}
+
+export interface GovernanceRecentAutoActivated {
+  item_id: string;
+  title: string;
+  space_id: string | null;
+  source_agent: string;
+  auto_activated_at: string;
+  demotable_until: string;
+}
+
+export interface GovernanceHealthReport {
+  summary: {
+    total_items: number;
+    active_items: number;
+    draft_items: number;
+    never_hit_items: number;
+    stale_items: number;
+    duplicate_pairs: number;
+    demotable_recent_items: number;
+  };
+  stale_days: number;
+  dedup_threshold: number;
+  duplicate_pairs: GovernanceDuplicatePair[];
+  stale_candidates: GovernanceStaleCandidate[];
+  recent_auto_activated: GovernanceRecentAutoActivated[];
+}
+
+export interface DemoteItemResult {
+  item_id: string;
+  title: string;
+  status: KnowledgeStatus;
+  demoted_at: string;
+  source_agent: string | null;
+}
+
+export interface CollaborationPreset {
+  id: string;
+  name: string;
+  description: string;
+  participants: string[];
+  layer_policy: string;
+}
+
+export interface CollaborationSessionInfo {
+  session_id: string;
+  space_id: string;
+  title: string;
+  space_name: string;
+  preset_id: string | null;
+  project_space_id: string | null;
+  participants: string[];
+  bound_agents: string[];
+  status: "active" | "closed";
+  item_count: number;
+  summary_item_id: string | null;
+  created_at: string;
+  closed_at: string | null;
+}
+
+export interface CollaborationBindingInfo {
+  agent_name: string;
+  session_id: string | null;
+  session_title: string | null;
+  updated_at: string | null;
+}
+
+export interface CollaborationStateResponse {
+  layers: {
+    l1_personal: { spaces: number; items: number };
+    l2_project: { spaces: number; items: number };
+    l3_session: { spaces: number; items: number };
+  };
+  presets: CollaborationPreset[];
+  sessions: CollaborationSessionInfo[];
+  bindings: CollaborationBindingInfo[];
 }

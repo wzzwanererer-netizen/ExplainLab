@@ -20,6 +20,7 @@ import { FilesLibraryView } from "./components/FilesLibraryView";
 import { HealthPanel } from "./components/HealthPanel";
 import { Icon } from "./components/Icons";
 import { KnowledgeView } from "./components/KnowledgeView";
+import { MemoryHubView } from "./components/MemoryHubView";
 import { ModelSettingsView } from "./components/ModelSettingsView";
 import { ReviewQueue } from "./components/ReviewQueue";
 import { SearchView } from "./components/SearchView";
@@ -43,6 +44,7 @@ type Tab =
   | "map"
   | "experiments"
   | "reviews"
+  | "memory"
   | "models"
   | "status"
   | "theme";
@@ -63,6 +65,7 @@ const NAV_TABS: TabMeta[] = [
   { id: "map", label: "知识星图", icon: "map", shortcut: "Alt+5" },
   { id: "experiments", label: "知识实验", icon: "experiments", shortcut: "Alt+6" },
   { id: "reviews", label: "审核队列", icon: "reviews", shortcut: "Alt+7" },
+  { id: "memory", label: "记忆中枢", icon: "status", shortcut: "Alt+8" },
 ];
 
 const SYSTEM_TABS: TabMeta[] = [
@@ -840,6 +843,14 @@ export default function App() {
               )}
               {tab === "experiments" && <ExperimentsView />}
               {tab === "reviews" && <ReviewQueue />}
+              {tab === "memory" && (
+                <MemoryHubView
+                  spaces={spaces}
+                  onJumpToItem={openItemInKnowledge}
+                  onJumpToSpace={openSpaceInKnowledge}
+                  onSpacesChanged={() => setSpacesVersion((v) => v + 1)}
+                />
+              )}
               {tab === "models" && <ModelSettingsView />}
               {tab === "theme" && <ThemeStudioView />}
               {tab === "status" && (
