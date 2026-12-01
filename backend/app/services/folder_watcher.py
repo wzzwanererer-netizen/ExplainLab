@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import ctypes
 import hashlib
 import json
@@ -23,18 +24,28 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import KnowledgeItemORM, KnowledgeSpace
 from app.services.agent_hub import sanitize_sensitive_text, vacuum_media_dir
+from app.services.governance import (
+    SQLAlchemyReviewRepository,
+    SQLAlchemyVersionRepository,
+    build_review_service,
+)
 from app.services.knowledge import SQLAlchemyKnowledgeRepository
+from app.services.links import build_link_sync
 from app.services.media import list_media, save_media_bytes
+from app.services.retrieval import build_vector_store
 from knowledge_core.domain.entities import (
     KnowledgeItem,
     KnowledgeStatus,
+    ReviewAction,
+    ReviewRequest,
+    ReviewStatus,
     SourceRef,
     SourceType,
 )
@@ -95,6 +106,7 @@ _TWIN_DOC_EXTS = _DOC_EXTS - {".zip"}
 _SUPPORTED_EXTS = _TEXT_EXTS | _IMAGE_EXTS | _AV_EXTS | _DOC_EXTS
 
 MAX_SCAN_FILE_BYTES = 25 * 1024 * 1024  # 超过 25 MB 的超大文件跳过，避免卡顿
+_SCAN_LOCK = asyncio.Lock()
 
 _FOLDER_SUMMARY_PROMPT = """你是 ExplainLab 个人知识库的「文件夹资料整理管家」。
 请阅读这份从用户本地文件夹扫描到的文件摘录，用简洁清晰的中文 Markdown 总结出它的核心知识要点（3~6 条要点，末尾附 2~4 个 `#标签`）。
@@ -157,10 +169,13 @@ def _load_state(data_dir: Path) -> dict[str, Any]:
 
 
 def _save_state(data_dir: Path, state: dict[str, Any]) -> None:
-    _state_path(data_dir).write_text(
-        json.dumps(state, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    path = _state_path(data_dir)
+    temporary = path.with_suffix(f".{uuid4().hex}.tmp")
+    try:
+        temporary.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def get_preset_folders() -> list[dict[str, str]]:
@@ -218,7 +233,7 @@ def _list_folder_files(folder_path: Path, *, max_depth: int = 3) -> list[Path]:
 
 def _file_sig(path: Path) -> str:
     st = path.stat()
-    return f"{int(st.st_mtime)}:{st.st_size}"
+    return f"{st.st_mtime_ns}:{st.st_size}"
 
 
 def list_watched_folders(data_dir: Path) -> list[WatchedFolder]:
@@ -369,6 +384,84 @@ def extract_file_text(path: Path, *, max_chars: int = 8000) -> str:
     return sanitize_sensitive_text(text[:max_chars])
 
 
+def _document_footer(relative_path: str, folder_name: str) -> str:
+    return (
+        f"\n\n> 原文件：`{relative_path}` · 所属监控目录：{folder_name}\n\n"
+        f"#文件夹收编 #{folder_name}"
+    )
+
+
+async def _document_content(
+    path: Path,
+    relative_path: str,
+    folder: WatchedFolder,
+    adapter: ModelAdapter | None,
+) -> str:
+    extracted = extract_file_text(path)
+    body = extracted[:3000] if extracted else f"本地文档文件：`{relative_path}`（暂未提取到纯文本内容）"
+    if folder.use_ai_summary and adapter is not None and len(extracted) >= 120:
+        try:
+            resp = await adapter.generate(
+                ModelRequest(
+                    messages=[
+                        ModelMessage(role="system", content=_FOLDER_SUMMARY_PROMPT),
+                        ModelMessage(
+                            role="user",
+                            content=f"文件名：{relative_path}\n\n内容摘录：\n{extracted}",
+                        ),
+                    ],
+                    temperature=0.25,
+                    max_tokens=1200,
+                )
+            )
+            body = sanitize_sensitive_text(resp.content.strip())
+        except Exception:
+            body = extracted[:2500]
+    return body + _document_footer(relative_path, folder.name)
+
+
+def _body_hash(content: str) -> str:
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
+async def _refresh_document(
+    session: Session,
+    item: KnowledgeItem,
+    content: str,
+    footer: str,
+    body_hashes: dict[str, str],
+) -> bool:
+    item_key = str(item.id)
+    if item.content == content or item.status == KnowledgeStatus.ARCHIVED:
+        return False
+    known_hash = body_hashes.get(item_key)
+    if known_hash is not None:
+        untouched = known_hash == _body_hash(item.content)
+    else:
+        untouched = item.content.endswith(footer) and (
+            SQLAlchemyVersionRepository(session).get_version(item.id, 1) is None
+        )
+    payload = {"content": content}
+    if item.status == KnowledgeStatus.ACTIVE or not untouched:
+        reviews = SQLAlchemyReviewRepository(session)
+        if not any(
+            review.item_id == item.id and review.action == ReviewAction.UPDATE_ITEM
+            and review.payload == payload
+            for review in reviews.list_reviews(ReviewStatus.PENDING)
+        ):
+            reviews.save_review(
+                ReviewRequest(item_id=item.id, action=ReviewAction.UPDATE_ITEM, payload=payload)
+            )
+        return False
+
+    await build_review_service(session).submit(item.id, ReviewAction.UPDATE_ITEM, payload)
+    updated = item.model_copy(update={"content": content})
+    build_link_sync(session).sync(updated, content)
+    # FTS 由数据库触发器刷新。旧向量不能继续代表已经替换的正文。
+    build_vector_store(session).remove(item.id)
+    return True
+
+
 async def scan_watched_folder(
     session: Session,
     adapter: ModelAdapter | None,
@@ -378,6 +471,17 @@ async def scan_watched_folder(
     max_files: int = 12,
 ) -> FolderScanReport:
     """增量扫描单个监控文件夹，将新增或改动的文件收编入对应知识空间。"""
+    async with _SCAN_LOCK:
+        return await _scan_watched_folder(session, adapter, data_dir, folder_id, max_files)
+
+
+async def _scan_watched_folder(
+    session: Session,
+    adapter: ModelAdapter | None,
+    data_dir: Path,
+    folder_id: str,
+    max_files: int,
+) -> FolderScanReport:
     state = _load_state(data_dir)
     raw_folder = next((r for r in state["folders"] if r.get("id") == folder_id), None)
     if raw_folder is None:
@@ -389,6 +493,7 @@ async def scan_watched_folder(
         raise ValueError(f"文件夹路径不可访问: {folder.path}")
 
     cursors: dict[str, str] = state.setdefault("cursors", {})
+    body_hashes: dict[str, str] = state.setdefault("body_hashes", {})
     files = _list_folder_files(root)
     pending = [f for f in files if cursors.get(str(f.resolve())) != _file_sig(f)][:max_files]
 
@@ -424,6 +529,33 @@ async def scan_watched_folder(
 
         source_uri = fpath.as_uri()
         existing_row = existing_by_uri.get(source_uri)
+        if existing_row is not None and ext in _TEXT_EXTS | {".docx", ".pdf"}:
+            try:
+                content = await _document_content(fpath, rel_display, folder, adapter)
+                item = repo.get(UUID(existing_row.id))
+                assert item is not None
+                with session.begin_nested():
+                    updated = await _refresh_document(
+                        session, item, content, _document_footer(rel_display, folder.name), body_hashes
+                    )
+                    if ext in attachable_exts and fpath.name not in {
+                        media.filename for media in list_media(data_dir, existing_row.id)
+                    }:
+                        save_media_bytes(
+                            data_dir, existing_row.id, filename=fpath.name, content=fpath.read_bytes()
+                        )
+                if updated or item.content == content:
+                    body_hashes[existing_row.id] = _body_hash(content)
+                if updated:
+                    report.created_items.append(
+                        FolderScanCreatedItem(existing_row.id, item.title, str(fpath), "document")
+                    )
+                else:
+                    report.skipped_files += 1
+                cursors[fkey] = sig
+            except Exception as exc:
+                report.errors.append(f"{rel_display}: {type(exc).__name__}")
+            continue
         if existing_row is None and ext in _TWIN_DOC_EXTS:
             sibling_ids = {
                 existing_by_uri[twin.as_uri()].id: existing_by_uri[twin.as_uri()]
@@ -492,35 +624,9 @@ async def scan_watched_folder(
                 )
                 attach_av = True
             else:
-                extracted = extract_file_text(fpath)
                 kind = "document"
                 attach_av = False
-                if folder.use_ai_summary and adapter is not None and len(extracted) >= 120:
-                    try:
-                        resp = await adapter.generate(
-                            ModelRequest(
-                                messages=[
-                                    ModelMessage(role="system", content=_FOLDER_SUMMARY_PROMPT),
-                                    ModelMessage(
-                                        role="user",
-                                        content=f"文件名：{rel_display}\n\n内容摘录：\n{extracted}",
-                                    ),
-                                ],
-                                temperature=0.25,
-                                max_tokens=1200,
-                            )
-                        )
-                        body = sanitize_sensitive_text(resp.content.strip())
-                    except Exception:
-                        body = extracted[:2500]
-                else:
-                    body = extracted[:3000] if extracted else f"本地文档文件：`{rel_display}`（暂未提取到纯文本内容）"
-
-                content = (
-                    f"{body}\n\n"
-                    f"> 原文件：`{rel_display}` · 所属监控目录：{folder.name}\n\n"
-                    f"#文件夹收编 #{folder.name}"
-                )
+                content = await _document_content(fpath, rel_display, folder, adapter)
 
             item = KnowledgeItem(
                 title=title,
@@ -557,6 +663,8 @@ async def scan_watched_folder(
                     kind=kind,
                 )
             )
+            if kind == "document":
+                body_hashes[str(saved.id)] = _body_hash(content)
             cursors[fkey] = sig
         except Exception as exc:
             report.errors.append(f"{rel_display}: {type(exc).__name__}")

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
+import os
 import zipfile
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 from sqlalchemy import create_engine
@@ -25,6 +28,8 @@ from app.services.folder_watcher import (
     list_watched_folders,
     scan_watched_folder,
 )
+from app.services.governance import SQLAlchemyReviewRepository, build_review_service
+from app.services.knowledge import SQLAlchemyKnowledgeRepository
 from app.services.media import (
     delete_media,
     get_media_file,
@@ -33,6 +38,8 @@ from app.services.media import (
     parse_byte_range,
     save_media_bytes,
 )
+from app.services.retrieval import SQLiteFullTextIndex
+from knowledge_core.domain.entities import ReviewAction, ReviewStatus
 
 
 def _make_session() -> Session:
@@ -145,6 +152,52 @@ async def test_folder_watcher_merges_only_sibling_document_formats(tmp_path: Pat
     ids = {Path(item.file_path).relative_to(root).as_posix(): item.id for item in report.created_items}
     assert ids["first/report.docx"] == ids["first/report.pdf"]
     assert len(set(ids.values())) == 3
+
+
+@pytest.mark.asyncio
+async def test_folder_watcher_refreshes_legacy_cursor_and_preserves_manual_edits(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "watched"
+    root.mkdir()
+    source = root / "notes.txt"
+    source.write_text("before scan", encoding="utf-8")
+    data_dir = tmp_path / "data"
+    with _make_session() as db:
+        folder = add_watched_folder(db, data_dir, path=str(root))
+        first = await scan_watched_folder(db, None, data_dir=data_dir, folder_id=folder.id)
+        item_id = UUID(first.created_items[0].id)
+        state_path = data_dir / "watched_folders.json"
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state.pop("body_hashes")
+        original = source.stat()
+        state["cursors"][str(source.resolve())] = f"{int(original.st_mtime)}:{original.st_size}"
+        state_path.write_text(json.dumps(state), encoding="utf-8")
+
+        source.write_text("after scan!", encoding="utf-8")
+        os.utime(source, ns=(original.st_atime_ns, original.st_mtime_ns))
+        second = await scan_watched_folder(db, None, data_dir=data_dir, folder_id=folder.id)
+        assert [item.id for item in second.created_items] == [str(item_id)]
+        assert [item for item, _ in SQLiteFullTextIndex(db).search("after scan", 5)] == [item_id]
+        assert SQLiteFullTextIndex(db).search("before scan", 5) == []
+
+        repo = SQLAlchemyKnowledgeRepository(db)
+        updated = repo.get(item_id)
+        assert updated is not None
+        user_content = updated.content + "\n手工笔记"
+        await build_review_service(db).submit(
+            item_id, ReviewAction.UPDATE_ITEM, {"content": user_content}
+        )
+        db.commit()
+        source.write_text("third edit from file", encoding="utf-8")
+        await scan_watched_folder(db, None, data_dir=data_dir, folder_id=folder.id)
+        await scan_watched_folder(db, None, data_dir=data_dir, folder_id=folder.id)
+        unchanged = repo.get(item_id)
+        assert unchanged is not None and unchanged.content == user_content
+        reviews = SQLAlchemyReviewRepository(db).list_reviews(ReviewStatus.PENDING)
+        assert len(reviews) == 1
+        assert reviews[0].item_id == item_id
+        assert "third edit from file" in reviews[0].payload["content"]
 
 
 def test_doc_preview_docx_xlsx_csv_pptx_and_library(tmp_path: Path) -> None:
