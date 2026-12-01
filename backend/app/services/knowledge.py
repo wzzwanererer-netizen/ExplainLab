@@ -84,9 +84,16 @@ class SQLAlchemyKnowledgeRepository:
         return _to_entity(row) if row is not None else None
 
     def list(
-        self, *, space_id: str | None = None, include_unassigned: bool = False
+        self,
+        *,
+        space_id: str | None = None,
+        include_unassigned: bool = False,
+        limit: int | None = None,
+        offset: int = 0,
     ) -> list[KnowledgeItem]:
-        stmt = select(KnowledgeItemORM).order_by(KnowledgeItemORM.created_at.desc())
+        stmt = select(KnowledgeItemORM).order_by(
+            KnowledgeItemORM.created_at.desc(), KnowledgeItemORM.id.desc()
+        )
         if space_id is not None:
             if include_unassigned:
                 stmt = stmt.where(
@@ -97,6 +104,10 @@ class SQLAlchemyKnowledgeRepository:
                 )
             else:
                 stmt = stmt.where(KnowledgeItemORM.space_id == space_id)
+        if offset:
+            stmt = stmt.offset(offset)
+        if limit is not None:
+            stmt = stmt.limit(limit)
         return [_to_entity(row) for row in self._session.scalars(stmt)]
 
     def update(self, item: KnowledgeItem) -> KnowledgeItem:

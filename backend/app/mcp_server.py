@@ -129,11 +129,18 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "explainlab_list_knowledge",
-        "description": "列出指定空间（或全部空间）中的知识条目摘要。",
+        "description": (
+            "新 agent 接入时用本工具做全量吸收；search 仅用于相关性检索。"
+            "按 space_id 列出条目的 id、title、完整 content、space_name 和 status，"
+            "包含全部状态。分页从 offset=0 开始，每次加上实际返回条数，直到不足 limit 或返回空列表。"
+            "limit 每页 1–200 条；只传 offset 时每页 100 条，两者均不传时一次返回全部。"
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "space_id": {"type": "string", "description": "可选，知识空间 ID"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 200},
+                "offset": {"type": "integer", "minimum": 0},
             },
             "additionalProperties": False,
         },
@@ -582,7 +589,17 @@ class ExplainLabMCPServer:
             params = {}
             if args.get("space_id"):
                 params["space_id"] = args["space_id"]
+            if "limit" in args or "offset" in args:
+                params["limit"] = args.get("limit", 100)
+                params["offset"] = args.get("offset", 0)
             _, data = self._request("GET", "/api/knowledge", params=params)
+            if data:
+                space_map = self._fetch_space_map()
+                for item in data:
+                    space_id = item["space_id"]
+                    item["space_name"] = (
+                        "个人总知识库" if space_id is None else space_map.get(space_id, "未知空间")
+                    )
             return data
 
         if name == "explainlab_get_knowledge":

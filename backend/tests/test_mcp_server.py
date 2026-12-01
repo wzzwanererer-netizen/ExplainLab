@@ -6,6 +6,7 @@ import json
 from typing import Any
 
 import httpx
+from fastapi.testclient import TestClient
 
 from app.mcp_server import ExplainLabMCPServer
 
@@ -444,3 +445,50 @@ def test_mcp_search_drafts_require_explicit_opt_in() -> None:
     assert explicit["guardrails"]["draft_fallback_used"] is False
     assert explicit["guardrails"]["filtered_out"]["muted_space"] == 1
     assert explicit["guardrails"]["filtered_out"]["low_vector_score"] == 1
+
+
+def test_mcp_list_knowledge_paginates_full_space_for_indexing(client: TestClient) -> None:
+    space = client.post("/api/spaces", json={"name": "新助手索引"}).raise_for_status().json()
+    created = []
+    for title, state in (("草稿", "draft"), ("已审阅", "active"), ("历史", "archived")):
+        item = client.post(
+            "/api/knowledge",
+            json={"title": title, "content": f"{title}的完整正文", "space_id": space["id"]},
+        ).raise_for_status().json()
+        if state != "draft":
+            item = client.patch(
+                f"/api/knowledge/{item['id']}", json={"status": state}
+            ).raise_for_status().json()
+        created.append(item)
+    personal = client.post(
+        "/api/knowledge", json={"title": "个人条目", "content": "个人正文"}
+    ).raise_for_status().json()
+    server = ExplainLabMCPServer(client=client)
+
+    def list_knowledge(**arguments: object) -> list[dict[str, Any]]:
+        response = server.handle_message(
+            {
+                "jsonrpc": "2.0",
+                "id": 32,
+                "method": "tools/call",
+                "params": {"name": "explainlab_list_knowledge", "arguments": arguments},
+            }
+        )
+        assert response is not None and response["result"]["isError"] is False
+        return json.loads(response["result"]["content"][0]["text"])
+
+    page1 = list_knowledge(space_id=space["id"], limit=2)
+    page2 = list_knowledge(space_id=space["id"], limit=2, offset=2)
+    assert len(page1) == 2 and len(page2) == 1
+    assert list_knowledge(space_id=space["id"], limit=2, offset=3) == []
+    assert list_knowledge(space_id=space["id"], offset=2) == page2
+    assert list_knowledge(space_id=space["id"]) == page1 + page2
+    fields = ("id", "title", "content", "status")
+    assert [{field: item[field] for field in fields} for item in page1 + page2] == [
+        {field: item[field] for field in fields} for item in reversed(created)
+    ]
+    unpaged_http = client.get(
+        "/api/knowledge", params={"space_id": space["id"]}
+    ).raise_for_status().json()
+    assert page1 + page2 == [{**item, "space_name": space["name"]} for item in unpaged_http]
+    assert {item["id"]: item["space_name"] for item in list_knowledge()}[personal["id"]] == "个人总知识库"

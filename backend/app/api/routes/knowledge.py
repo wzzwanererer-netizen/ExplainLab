@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
 from app.api.routes.links import sync_links_or_conflict
@@ -52,6 +52,8 @@ router = APIRouter(tags=["knowledge"])
 def list_knowledge(
     session: Annotated[Session, Depends(get_session)],
     space_id: str | None = None,
+    limit: Annotated[int | None, Query(ge=1, le=200)] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[KnowledgeOut]:
     # 个人总知识库视图需聚合 space_id 为 None 的条目（领域语义中 None 即个人总知识库），
     # 否则从无空间会话提取的知识不会出现在个人视图里。
@@ -60,7 +62,7 @@ def list_knowledge(
         space = get_space(session, space_id)
         include_unassigned = space is not None and space.kind == "personal"
     items = SQLAlchemyKnowledgeRepository(session).list(
-        space_id=space_id, include_unassigned=include_unassigned
+        space_id=space_id, include_unassigned=include_unassigned, limit=limit, offset=offset
     )
     return [KnowledgeOut.model_validate(i) for i in items]
 
