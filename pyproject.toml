@@ -10,6 +10,10 @@ members = ["backend", "knowledge-core"]
 target-version = "py311"
 line-length = 100
 src = ["backend", "knowledge-core/src"]
+extend-exclude = [
+    "docs/acceptance/V2-A1-04-Batch-B-B1-environment-recovery/evidence",
+    "docs/audit/V2-A1-04-Batch-B-freeze-review-package/source-evidence/batch-a",
+]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
