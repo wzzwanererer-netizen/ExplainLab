@@ -408,6 +408,7 @@ class ExplainLabMCPServer:
         *,
         params: dict[str, Any] | None = None,
         json_body: dict[str, Any] | None = None,
+        allow_not_found: bool = False,
     ) -> tuple[int, Any]:
         try:
             resp = self._client.request(
@@ -425,6 +426,8 @@ class ExplainLabMCPServer:
                 f"请求 ExplainLab 后端超时 ({self.api_url}{path})。"
             ) from exc
 
+        if allow_not_found and resp.status_code == 404:
+            return resp.status_code, None
         if resp.status_code >= 400:
             detail = ""
             try:
@@ -501,7 +504,12 @@ class ExplainLabMCPServer:
         if args.get("mode"):
             params["mode"] = args["mode"]
 
-        _, data = self._request("GET", "/api/search", params=params)
+        status_code, data = self._request(
+            "GET", "/api/search/candidates", params=params, allow_not_found=True
+        )
+        if status_code == 404:
+            # 旧版后端由 /api/search 返回未过滤候选。
+            _, data = self._request("GET", "/api/search", params=params)
         if not isinstance(data, dict) or not isinstance(data.get("results"), list):
             return data
 

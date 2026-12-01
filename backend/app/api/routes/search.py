@@ -15,6 +15,8 @@ from sqlalchemy.orm import Session
 
 from app.api.schemas import (
     ReindexResponse,
+    SearchCandidatesResponse,
+    SearchGuardrailsOut,
     SearchHitOut,
     SearchMode,
     SearchResponse,
@@ -26,22 +28,25 @@ from app.services.retrieval import (
     build_retrieval_service,
     probe_embed_capability,
 )
-from app.services.spaces import get_personal_space, get_space
+from app.services.spaces import get_personal_space, get_space, list_spaces
 from knowledge_core.model_adapter import ModelAdapterError
 from knowledge_core.ports import Embedder
 
 router = APIRouter(tags=["search"])
+HTTP_MIN_VECTOR_SCORE = 0.40
 
 
-@router.get("/search", response_model=SearchResponse)
-async def search(
+@router.get(
+    "/search/candidates", response_model=SearchCandidatesResponse, include_in_schema=False
+)
+async def search_candidates(
     session: Annotated[Session, Depends(get_session)],
     embedder: Annotated[Embedder | None, Depends(get_embedder)],
     query: Annotated[str, Query(min_length=1)],
     space_id: str | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     mode: SearchMode = "hybrid",
-) -> SearchResponse:
+) -> SearchCandidatesResponse:
     if space_id is not None and get_space(session, space_id) is None:
         raise HTTPException(status_code=404, detail=f"知识空间不存在: {space_id}")
     personal = get_personal_space(session)
@@ -65,12 +70,61 @@ async def search(
     else:
         if embedder is not None and effective_mode in ("hybrid", "vector"):
             capability = "supported"
-    return SearchResponse(
+    return SearchCandidatesResponse(
         query=query,
         mode=effective_mode,
         count=len(results),
         embed_capability=capability,
         results=[SearchHitOut.model_validate(r) for r in results],
+    )
+
+
+@router.get("/search", response_model=SearchResponse)
+async def search(
+    session: Annotated[Session, Depends(get_session)],
+    embedder: Annotated[Embedder | None, Depends(get_embedder)],
+    query: Annotated[str, Query(min_length=1)],
+    space_id: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    mode: SearchMode = "hybrid",
+    include_drafts: bool = False,
+) -> SearchResponse:
+    candidate_limit = min(max(limit * 3, 24), 100)
+    candidates = await search_candidates(session, embedder, query, space_id, candidate_limit, mode)
+    muted_ids = set()
+    if space_id is None:
+        muted_ids = {
+            space.id for space in list_spaces(session) if space.name.strip().startswith("文件夹 ·")
+        }
+    filtered_out = {"draft_or_archived": 0, "muted_space": 0, "low_vector_score": 0}
+    results: list[SearchHitOut] = []
+    for hit in candidates.results:
+        if hit.status != "active" and not (include_drafts and hit.status == "draft"):
+            filtered_out["draft_or_archived"] += 1
+            continue
+        if hit.space_id in muted_ids:
+            filtered_out["muted_space"] += 1
+            continue
+        vector_score = hit.channels.get("vector")
+        if "fts" not in hit.channels and vector_score is not None and vector_score < HTTP_MIN_VECTOR_SCORE:
+            filtered_out["low_vector_score"] += 1
+            continue
+        results.append(hit)
+        if len(results) == limit:
+            break
+    return SearchResponse(
+        query=candidates.query,
+        mode=candidates.mode,
+        embed_capability=candidates.embed_capability,
+        count=len(results),
+        results=results,
+        guardrails=SearchGuardrailsOut(
+            include_drafts=include_drafts,
+            include_muted_spaces=False,
+            min_vector_score=HTTP_MIN_VECTOR_SCORE,
+            draft_fallback_used=False,
+            filtered_out=filtered_out,
+        ),
     )
 
 

@@ -311,13 +311,25 @@ class SearchHitOut(BaseModel):
     channels: dict[str, float]
 
 
-class SearchResponse(BaseModel):
+class SearchCandidatesResponse(BaseModel):
     query: str
     mode: str
     count: int
     # 向量通道能力：not_configured / configured / supported / unsupported（如实上报）
     embed_capability: str
     results: list[SearchHitOut]
+
+
+class SearchGuardrailsOut(BaseModel):
+    include_drafts: bool
+    include_muted_spaces: bool
+    min_vector_score: float
+    draft_fallback_used: bool
+    filtered_out: dict[str, int]
+
+
+class SearchResponse(SearchCandidatesResponse):
+    guardrails: SearchGuardrailsOut
 
 
 class ReindexResponse(BaseModel):

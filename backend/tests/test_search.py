@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from math import sqrt
 
 from fastapi.testclient import TestClient
 
@@ -28,10 +29,18 @@ class FailingEmbedder:
         raise ModelAdapterError("模拟 embed 端点不可用")
 
 
-def _create(client: TestClient, title: str, content: str, **kw) -> dict:
+def _create(
+    client: TestClient, title: str, content: str, *, active: bool = True, **kw
+) -> dict:
     resp = client.post("/api/knowledge", json={"title": title, "content": content, **kw})
     assert resp.status_code == 201
-    return resp.json()
+    result = resp.json()
+    if active:
+        response = client.patch(f"/api/knowledge/{result['id']}", json={"status": "active"})
+        assert response.status_code == 200
+        result = response.json()
+        assert result["status"] == "active"
+    return result
 
 
 def test_search_fts_chinese_no_embed(client: TestClient):
@@ -83,10 +92,12 @@ def test_search_unknown_space_404(client: TestClient):
 
 
 def test_search_excludes_archived(client: TestClient):
-    item = _create(client, "知识图谱归档", "归档内容")
+    item = _create(client, "知识图谱归档", "归档内容", active=False)
     # 草稿改 archived 直接应用（非重要变更）
     assert client.patch(f"/api/knowledge/{item['id']}", json={"status": "archived"}).status_code == 200
-    body = client.get("/api/search", params={"query": "知识图谱"}).json()
+    body = client.get(
+        "/api/search", params={"query": "知识图谱", "include_drafts": True}
+    ).json()
     assert item["id"] not in [r["item_id"] for r in body["results"]]
 
 
@@ -148,3 +159,56 @@ def test_health_reports_embed_adapter(client: TestClient):
         assert client.get("/api/health").json()["embed_adapter"] == "configured"
     finally:
         client.app.dependency_overrides.pop(get_settings, None)
+
+def test_http_search_guardrails_hide_drafts_and_folder_spaces(client: TestClient) -> None:
+    active = _create(client, "检索闸门 正式", "有效条目")
+    draft = _create(client, "检索闸门 记录", "未审核条目", active=False)
+    folder = client.post("/api/spaces", json={"name": "文件夹 · 样本"}).raise_for_status().json()
+    muted = _create(client, "检索闸门 哨兵", "监控条目", space_id=folder["id"])
+    params = {"query": "检索闸门", "mode": "fts"}
+    response = client.get("/api/search", params=params).raise_for_status().json()
+    assert [hit["item_id"] for hit in response["results"]] == [active["id"]]
+    assert response["guardrails"] == {
+        "include_drafts": False,
+        "include_muted_spaces": False,
+        "min_vector_score": 0.40,
+        "draft_fallback_used": False,
+        "filtered_out": {"draft_or_archived": 1, "muted_space": 1, "low_vector_score": 0},
+    }
+    drafts = client.get(
+        "/api/search", params={**params, "include_drafts": True}
+    ).raise_for_status().json()
+    assert {hit["item_id"] for hit in drafts["results"]} == {active["id"], draft["id"]}
+    scoped = client.get(
+        "/api/search", params={**params, "space_id": folder["id"]}
+    ).raise_for_status().json()
+    assert [hit["item_id"] for hit in scoped["results"]] == [muted["id"]]
+
+
+def test_http_search_uses_own_vector_floor_and_preserves_fts_hits(client: TestClient) -> None:
+    class ControlledEmbedder(FakeEmbedder):
+        async def embed(self, texts: Sequence[str]) -> list[list[float]]:
+            scores = {"低": 0.35, "中": 0.50}
+            vectors = []
+            for text in texts:
+                score = scores.get(text[0], 1.0)
+                vectors.append([score, sqrt(1 - score**2)])
+            return vectors
+
+    client.app.dependency_overrides[get_embedder] = ControlledEmbedder
+    try:
+        low = _create(client, "低相关", "正文检索关键字")
+        mid = _create(client, "中相关", "其他内容")
+        params = {"query": "正文检索关键字", "mode": "vector"}
+        response = client.get("/api/search", params=params).raise_for_status().json()
+        assert [hit["item_id"] for hit in response["results"]] == [mid["id"]]
+        assert response["guardrails"]["filtered_out"]["low_vector_score"] == 1
+
+        hybrid = client.get(
+            "/api/search", params={**params, "mode": "hybrid"}
+        ).raise_for_status().json()
+        hits = {hit["item_id"]: hit for hit in hybrid["results"]}
+        assert "fts" in hits[low["id"]]["channels"]
+        assert "vector" in hits[low["id"]]["channels"]
+    finally:
+        client.app.dependency_overrides.pop(get_embedder, None)
