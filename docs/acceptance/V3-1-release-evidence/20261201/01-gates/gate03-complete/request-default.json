@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"explainlab_search_knowledge","arguments":{"query":"向量纯语义阈值","mode":"vector"}}}

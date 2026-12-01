@@ -1,0 +1,1 @@
+GET http://127.0.0.1:57723/api/search?query=%E5%90%91%E9%87%8F%E7%BA%AF%E8%AF%AD%E4%B9%89%E9%98%88%E5%80%BC&mode=vector&limit=24

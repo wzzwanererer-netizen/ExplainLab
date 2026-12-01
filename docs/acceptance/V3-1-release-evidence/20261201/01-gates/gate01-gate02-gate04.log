@@ -1,0 +1,191 @@
+[GATE01_AND_02_AND_04]
+{
+  "raw_http_control": {
+    "query": "闸门验收标识",
+    "mode": "fts",
+    "count": 4,
+    "embed_capability": "configured",
+    "results": [
+      {
+        "item_id": "8a8e0cd9-05e0-4737-850c-c3e797532162",
+        "score": 0.01639344262295082,
+        "snippet": "闸门验收标识",
+        "title": "已生效控制条目",
+        "space_id": "1cdd3d98-ae17-4dbc-9819-65b8bfde667c",
+        "status": "active",
+        "channels": {
+          "fts": -0.2637491677489672
+        }
+      },
+      {
+        "item_id": "989aa429-2da9-40cb-aa1b-4688d812640a",
+        "score": 0.016129032258064516,
+        "snippet": "闸门验收标识",
+        "title": "测试空间控制条目",
+        "space_id": "2b6109cb-d780-4c28-9531-74ea26219771",
+        "status": "active",
+        "channels": {
+          "fts": -0.25736241660168274
+        }
+      },
+      {
+        "item_id": "56061625-7619-473f-8ac7-2ddbf968fb9c",
+        "score": 0.015873015873015872,
+        "snippet": "闸门验收标识",
+        "title": "哨兵空间控制条目",
+        "space_id": "6623eaf7-5eb0-49d5-bedb-9be2150e5b1c",
+        "status": "active",
+        "channels": {
+          "fts": -0.25736241660168274
+        }
+      },
+      {
+        "item_id": "f3dbc04f-be9b-4358-a67d-b8749ad49a99",
+        "score": 0.015625,
+        "snippet": "闸门验收标识。只存在于草稿的记录。",
+        "title": "草稿控制条目",
+        "space_id": "1cdd3d98-ae17-4dbc-9819-65b8bfde667c",
+        "status": "draft",
+        "channels": {
+          "fts": -0.2113100843231784
+        }
+      }
+    ]
+  },
+  "default_mcp": {
+    "query": "闸门验收标识",
+    "mode": "fts",
+    "count": 1,
+    "embed_capability": "configured",
+    "results": [
+      {
+        "item_id": "8a8e0cd9-05e0-4737-850c-c3e797532162",
+        "score": 0.01639344262295082,
+        "snippet": "闸门验收标识",
+        "title": "已生效控制条目",
+        "space_id": "1cdd3d98-ae17-4dbc-9819-65b8bfde667c",
+        "status": "active",
+        "channels": {
+          "fts": -0.2637491677489672
+        },
+        "space_name": "验收项目"
+      }
+    ],
+    "guardrails": {
+      "include_drafts": false,
+      "include_muted_spaces": false,
+      "min_vector_score": 0.4,
+      "draft_fallback_used": false,
+      "filtered_out": {
+        "draft_or_archived": 1,
+        "muted_space": 2,
+        "low_vector_score": 0
+      }
+    }
+  },
+  "draft_only_default": {
+    "query": "只存在于草稿的记录",
+    "mode": "fts",
+    "count": 0,
+    "embed_capability": "configured",
+    "results": [],
+    "guardrails": {
+      "include_drafts": false,
+      "include_muted_spaces": false,
+      "min_vector_score": 0.4,
+      "draft_fallback_used": false,
+      "filtered_out": {
+        "draft_or_archived": 1,
+        "muted_space": 0,
+        "low_vector_score": 0
+      }
+    }
+  },
+  "draft_opt_in": {
+    "query": "只存在于草稿的记录",
+    "mode": "fts",
+    "count": 1,
+    "embed_capability": "configured",
+    "results": [
+      {
+        "item_id": "f3dbc04f-be9b-4358-a67d-b8749ad49a99",
+        "score": 0.01639344262295082,
+        "snippet": "闸门验收标识。只存在于草稿的记录。",
+        "title": "草稿控制条目",
+        "space_id": "1cdd3d98-ae17-4dbc-9819-65b8bfde667c",
+        "status": "draft",
+        "channels": {
+          "fts": -1.8265681216531606
+        },
+        "space_name": "验收项目"
+      }
+    ],
+    "guardrails": {
+      "include_drafts": true,
+      "include_muted_spaces": false,
+      "min_vector_score": 0.4,
+      "draft_fallback_used": false,
+      "filtered_out": {
+        "draft_or_archived": 0,
+        "muted_space": 0,
+        "low_vector_score": 0
+      }
+    }
+  },
+  "muted_spaces_opt_in": {
+    "query": "闸门验收标识",
+    "mode": "fts",
+    "count": 3,
+    "embed_capability": "configured",
+    "results": [
+      {
+        "item_id": "8a8e0cd9-05e0-4737-850c-c3e797532162",
+        "score": 0.01639344262295082,
+        "snippet": "闸门验收标识",
+        "title": "已生效控制条目",
+        "space_id": "1cdd3d98-ae17-4dbc-9819-65b8bfde667c",
+        "status": "active",
+        "channels": {
+          "fts": -0.2637491677489672
+        },
+        "space_name": "验收项目"
+      },
+      {
+        "item_id": "989aa429-2da9-40cb-aa1b-4688d812640a",
+        "score": 0.016129032258064516,
+        "snippet": "闸门验收标识",
+        "title": "测试空间控制条目",
+        "space_id": "2b6109cb-d780-4c28-9531-74ea26219771",
+        "status": "active",
+        "channels": {
+          "fts": -0.25736241660168274
+        },
+        "space_name": "验收测试沙箱"
+      },
+      {
+        "item_id": "56061625-7619-473f-8ac7-2ddbf968fb9c",
+        "score": 0.015873015873015872,
+        "snippet": "闸门验收标识",
+        "title": "哨兵空间控制条目",
+        "space_id": "6623eaf7-5eb0-49d5-bedb-9be2150e5b1c",
+        "status": "active",
+        "channels": {
+          "fts": -0.25736241660168274
+        },
+        "space_name": "文件夹 · 验收哨兵"
+      }
+    ],
+    "guardrails": {
+      "include_drafts": false,
+      "include_muted_spaces": true,
+      "min_vector_score": 0.4,
+      "draft_fallback_used": false,
+      "filtered_out": {
+        "draft_or_archived": 1,
+        "muted_space": 0,
+        "low_vector_score": 0
+      }
+    }
+  }
+}
+

@@ -1,0 +1,22 @@
+{
+  "fixture_ids": {
+    "candidate_under_055": "7e8efd95-b3c2-4da1-895b-60a962bc27e6",
+    "candidate_under_040": "13cf8ed5-c685-45cc-948d-b91509e62986"
+  },
+  "default_threshold": 0.4,
+  "default_filtered_out": {
+    "draft_or_archived": 0,
+    "muted_space": 0,
+    "low_vector_score": 1
+  },
+  "default_candidate_vector": 0.5000000000000001,
+  "explicit_threshold": 0.55,
+  "explicit_filtered_out": {
+    "draft_or_archived": 0,
+    "muted_space": 0,
+    "low_vector_score": 2
+  },
+  "explicit_contains_candidate": false,
+  "direct_http_has_guardrails": false,
+  "direct_http_contains_both_candidates": true
+}

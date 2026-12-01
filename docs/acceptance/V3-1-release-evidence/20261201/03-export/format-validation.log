@@ -1,0 +1,4 @@
+{"file": "knowledge.pdf", "bytes": 96594, "format": "%PDF-1.4", "pages": 1, "page_pt": [595.91998, 842.88], "body_marker_found": true}
+{"file": "knowledge.docx", "bytes": 2105, "format": "OOXML WordprocessingML", "paragraphs": 11, "zip_crc": "passed", "title_found": true}
+{"file": "knowledge.pptx", "bytes": 7142, "format": "OOXML PresentationML", "slides": 3, "aspect_ratio": 1.777778, "zip_crc": "passed"}
+{"file": "knowledge.png", "bytes": 53429, "format": "PNG", "size_px": [1290, 1509], "color_mode": "RGB", "decoded": true, "nonuniform": true}

@@ -1,0 +1,240 @@
+"""Evidence driver for the exact Gate03 fixture. Windows, isolated local backend, real MCP stdio."""
+from __future__ import annotations
+
+import ctypes
+from ctypes import wintypes
+import hashlib
+import json
+import os
+from pathlib import Path
+import runpy
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from datetime import datetime, timedelta, timezone
+from urllib.error import URLError
+from urllib.parse import urlencode
+from urllib.request import ProxyHandler, build_opener
+
+HERE = Path(__file__).resolve()
+ROOT = Path.cwd().resolve()
+API_LOG = "backend.log"
+
+
+def encode_json(data):
+    return (json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+
+
+def save_json(path, data):
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def serve(scratch):
+    import uvicorn
+
+    fixture = runpy.run_path(str(HERE.parents[1] / "02-doc-search" / "verify-local.py.txt"))
+    data_dir = scratch / "data"
+    settings = fixture["Settings"](
+        database_url=f"sqlite:///{(scratch / 'gate03.db').as_posix()}",
+        data_dir=data_dir,
+        model_provider=None,
+        model_base_url=None,
+        model_api_key=None,
+        model_name=None,
+        _env_file=None,
+    )
+    engine = fixture["create_engine_from_url"](settings.database_url)
+    fixture["Base"].metadata.create_all(engine)
+    items = fixture["seed"](engine)
+    save_json(scratch / "fixture-ids.json", {
+        "candidate_under_055": str(items[5].id),
+        "candidate_under_040": str(items[6].id),
+    })
+    engine.dispose()
+    app = fixture["create_app"](settings)
+    app.dependency_overrides[fixture["get_embedder"]] = fixture["FixedEmbedding"]
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    listener.bind(("127.0.0.1", 0))
+    port = listener.getsockname()[1]
+    (scratch / "port").write_text(str(port), encoding="ascii")
+    server = uvicorn.Server(uvicorn.Config(app, log_level="info", access_log=True))
+
+    def stop_when_requested():
+        while not (scratch / "stop").exists():
+            time.sleep(0.05)
+        server.should_exit = True
+
+    threading.Thread(target=stop_when_requested, daemon=True).start()
+    server.run(sockets=[listener])
+
+
+def process_information(process, command, environment):
+    times = [wintypes.FILETIME() for _ in range(4)]
+    get_times = ctypes.WinDLL("kernel32", use_last_error=True).GetProcessTimes
+    get_times.argtypes = [wintypes.HANDLE, *([ctypes.POINTER(wintypes.FILETIME)] * 4)]
+    get_times.restype = wintypes.BOOL
+    if not get_times(int(process._handle), *(ctypes.byref(entry) for entry in times)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    created = times[0]
+    ticks = (created.dwHighDateTime << 32) | created.dwLowDateTime
+    start = datetime(1601, 1, 1, tzinfo=timezone.utc) + timedelta(microseconds=ticks // 10)
+    return {
+        "pid": process.pid,
+        "started_at_utc": start.isoformat(),
+        "started_at_local": start.astimezone().isoformat(),
+        "cwd": str(ROOT),
+        "command_line": subprocess.list2cmdline(command),
+        "argv": command,
+        "explicit_environment": environment,
+    }
+
+
+def wait_for_backend(process, scratch, opener):
+    timeout = time.monotonic() + 25
+    while time.monotonic() < timeout:
+        if process.poll() is not None:
+            raise RuntimeError(f"Backend exited early: {process.returncode}")
+        try:
+            port = int((scratch / "port").read_text(encoding="ascii"))
+            base_url = f"http://127.0.0.1:{port}"
+            with opener.open(base_url + "/api/health", timeout=1) as response:
+                if response.status == 200:
+                    return base_url, response.read()
+        except (FileNotFoundError, ValueError, TimeoutError, URLError):
+            time.sleep(0.1)
+    raise TimeoutError("Isolated backend health check did not complete")
+
+
+def main(out):
+    out.mkdir(parents=True, exist_ok=False)
+    if not (ROOT / "backend" / "app" / "mcp_server.py").is_file():
+        raise RuntimeError("Start this command in the ExplainLab repository root")
+    # Windows venv python.exe is a launcher. Use its base interpreter with the
+    # venv site-packages so Popen's PID is the serving process, not the launcher.
+    interpreter = str(Path(sys._base_executable).resolve())
+    site_packages = Path(sys.prefix) / "Lib" / "site-packages"
+    python_path = os.pathsep.join(str(path) for path in (
+        ROOT / "backend", ROOT / "knowledge-core" / "src", site_packages,
+    ))
+    runtime_env = {
+        "PYTHONPATH": python_path,
+        "PYTHONUTF8": "1",
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
+    env = {**os.environ, **runtime_env}
+    source = ROOT / "backend" / "app" / "mcp_server.py"
+    source_lines = source.read_text(encoding="utf-8").splitlines()
+    with (out / "source-lines.txt").open("w", encoding="utf-8") as file:
+        file.write(f"FILE: {source}\nSHA256: {hashlib.sha256(source.read_bytes()).hexdigest()}\n")
+        for number in (33, 475, *range(478, 496), *range(529, 556)):
+            file.write(f"{number}: {source_lines[number - 1]}\n")
+
+    params = {"query": "向量纯语义阈值", "mode": "vector"}
+    requests = [
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": "2024-11-05", "capabilities": {},
+            "clientInfo": {"name": "explainlab-acceptance-evidence", "version": "1"},
+        }},
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+            "name": "explainlab_search_knowledge", "arguments": params,
+        }},
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
+            "name": "explainlab_search_knowledge", "arguments": {**params, "min_vector_score": .55},
+        }},
+    ]
+    raw_requests = [encode_json(request) for request in requests]
+    (out / "mcp-stdin.jsonl").write_bytes(b"".join(raw_requests))
+    (out / "request-default.json").write_bytes(raw_requests[-2])
+    (out / "request-explicit-055.json").write_bytes(raw_requests[-1])
+
+    with tempfile.TemporaryDirectory(prefix="explainlab-gate03-") as folder:
+        scratch = Path(folder)
+        backend_cmd = [interpreter, "-B", str(HERE), "--serve", str(scratch)]
+        opener = build_opener(ProxyHandler({}))
+        with (out / API_LOG).open("wb") as log:
+            backend = subprocess.Popen(backend_cmd, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
+            try:
+                instances = {"http_backend": process_information(backend, backend_cmd, runtime_env)}
+                base_url, health = wait_for_backend(backend, scratch, opener)
+                instances["http_backend"]["base_url"] = base_url
+                (out / "backend-health.json").write_bytes(health)
+                fixture_ids = json.loads((scratch / "fixture-ids.json").read_text(encoding="utf-8"))
+                mcp_cmd = [interpreter, "-B", "-m", "app.mcp_server"]
+                mcp_env = {**runtime_env, "EXPLAINLAB_API_URL": base_url}
+                mcp = subprocess.Popen(
+                    mcp_cmd, cwd=ROOT, env={**env, **mcp_env}, stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                )
+                try:
+                    instances["mcp_stdio"] = process_information(mcp, mcp_cmd, mcp_env)
+                    save_json(out / "instances.json", instances)
+                    stdout, stderr = mcp.communicate(b"".join(raw_requests), timeout=20)
+                finally:
+                    if mcp.poll() is None:
+                        mcp.kill()
+                        mcp.wait(timeout=5)
+                (out / "mcp-stdout.jsonl").write_bytes(stdout)
+                (out / "mcp-stderr.log").write_bytes(stderr)
+                if mcp.returncode != 0:
+                    raise RuntimeError(f"MCP exited {mcp.returncode}")
+                replies = {json.loads(line)["id"]: line for line in stdout.splitlines(keepends=True) if line.strip()}
+                payloads = {}
+                for msg_id, name in ((2, "default"), (3, "explicit-055")):
+                    raw = replies[msg_id]
+                    (out / f"response-{name}.json").write_bytes(raw)
+                    envelope = json.loads(raw)
+                    assert not envelope["result"]["isError"], envelope
+                    inner = envelope["result"]["content"][0]["text"]
+                    (out / f"response-{name}.payload.json").write_bytes(inner.encode("utf-8"))
+                    payloads[name] = json.loads(inner)
+
+                http_url = base_url + "/api/search?" + urlencode({**params, "limit": 24})
+                (out / "http-control-request.txt").write_text(f"GET {http_url}\n", encoding="utf-8")
+                with opener.open(http_url, timeout=5) as response:
+                    http_raw = response.read()
+                    assert response.status == 200
+                (out / "http-control-response.json").write_bytes(http_raw)
+                http_result = json.loads(http_raw)
+                result = lambda reply: {hit["item_id"]: hit for hit in reply["results"]}
+                target = fixture_ids["candidate_under_055"]
+                lower = fixture_ids["candidate_under_040"]
+                default, explicit = payloads["default"], payloads["explicit-055"]
+                assert target in result(default) and target not in result(explicit)
+                assert lower not in result(default) and lower not in result(explicit)
+                assert {target, lower} <= set(result(http_result)) and "guardrails" not in http_result
+                assert default["guardrails"]["min_vector_score"] == .40
+                assert explicit["guardrails"]["min_vector_score"] == .55
+                summary = {
+                    "fixture_ids": fixture_ids,
+                    "default_threshold": default["guardrails"]["min_vector_score"],
+                    "default_filtered_out": default["guardrails"]["filtered_out"],
+                    "default_candidate_vector": result(default)[target]["channels"]["vector"],
+                    "explicit_threshold": explicit["guardrails"]["min_vector_score"],
+                    "explicit_filtered_out": explicit["guardrails"]["filtered_out"],
+                    "explicit_contains_candidate": target in result(explicit),
+                    "direct_http_has_guardrails": "guardrails" in http_result,
+                    "direct_http_contains_both_candidates": {target, lower} <= set(result(http_result)),
+                }
+                save_json(out / "verified-summary.json", summary)
+                print(json.dumps(summary, ensure_ascii=False, indent=2))
+            finally:
+                if backend.poll() is None:
+                    (scratch / "stop").touch()
+                    try:
+                        backend.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        backend.terminate()
+                        backend.wait(timeout=5)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--serve":
+        serve(Path(sys.argv[2]))
+    else:
+        if len(sys.argv) != 2:
+            raise SystemExit("Usage: gate03-driver.py.txt OUTPUT_DIRECTORY")
+        main(Path(sys.argv[1]).resolve())

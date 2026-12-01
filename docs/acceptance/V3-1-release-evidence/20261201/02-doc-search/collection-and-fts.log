@@ -1,0 +1,83 @@
+[SCAN_WITHOUT_MODEL_ADAPTER]
+{
+  "http_status": 503,
+  "payload": {
+    "detail": "模型未配置：请在 backend/.env 设置 MODEL_PROVIDER、MODEL_BASE_URL、MODEL_API_KEY、MODEL_NAME"
+  }
+}
+
+[FOLDER_SCAN]
+{
+  "http_status": 200,
+  "payload": {
+    "folder_id": "26602132c0ea",
+    "scanned_files": 2,
+    "skipped_files": 0,
+    "created_items": [
+      {
+        "id": "4786b0f4-b809-4779-8ea8-be8c84bb4d1c",
+        "title": "source-word",
+        "file_path": "C:\\Users\\wzz\\Documents\\ChatGPT\\nesti工作区\\ExplainLab-验收证据\\inputs\\source-word.docx",
+        "kind": "document"
+      },
+      {
+        "id": "a361bad6-7fd8-45ff-a330-82e346fae252",
+        "title": "source-document",
+        "file_path": "C:\\Users\\wzz\\Documents\\ChatGPT\\nesti工作区\\ExplainLab-验收证据\\inputs\\source-document.pdf",
+        "kind": "document"
+      }
+    ],
+    "errors": []
+  }
+}
+
+[PDF_FTS]
+{
+  "keyword": "quartz orbit validation ux4729",
+  "http_status": 200,
+  "payload": {
+    "query": "quartz orbit validation ux4729",
+    "mode": "fts",
+    "count": 1,
+    "embed_capability": "configured",
+    "results": [
+      {
+        "item_id": "a361bad6-7fd8-45ff-a330-82e346fae252",
+        "score": 0.01639344262295082,
+        "snippet": "quartz orbit validation ux4729\n\n> 原文件：`source-document.pdf` · 所属监控目录：验收输入\n\n#文件夹收",
+        "title": "source-document",
+        "space_id": "6903f42e-ecbc-4f14-bda3-235f155f37fd",
+        "status": "draft",
+        "channels": {
+          "fts": -1.2922364241346784
+        }
+      }
+    ]
+  }
+}
+
+[WORD_FTS]
+{
+  "keyword": "cedar archive validation wx1375",
+  "http_status": 200,
+  "payload": {
+    "query": "cedar archive validation wx1375",
+    "mode": "fts",
+    "count": 1,
+    "embed_capability": "configured",
+    "results": [
+      {
+        "item_id": "4786b0f4-b809-4779-8ea8-be8c84bb4d1c",
+        "score": 0.01639344262295082,
+        "snippet": " 1 条知识  |  导出日期 2026-12-01\nWord content\ncedar archive validation wx1375\n\n> 原文件：`",
+        "title": "source-word",
+        "space_id": "6903f42e-ecbc-4f14-bda3-235f155f37fd",
+        "status": "draft",
+        "channels": {
+          "fts": -0.8261372951348257
+        }
+      }
+    ]
+  }
+}
+

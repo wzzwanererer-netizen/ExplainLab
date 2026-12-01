@@ -1,0 +1,43 @@
+{
+  "query": "向量纯语义阈值",
+  "mode": "vector",
+  "count": 2,
+  "embed_capability": "supported",
+  "results": [
+    {
+      "item_id": "97a13b21-022e-4645-a6a4-0552a7c1887f",
+      "score": 0.01639344262295082,
+      "snippet": "中文召回样例。图谱回传验收包含 RRF 校准。",
+      "title": "知识图谱回传策略",
+      "space_id": "dd406647-ab08-4511-a2ec-20cf86f88928",
+      "status": "active",
+      "channels": {
+        "vector": 0.95
+      },
+      "space_name": "验收项目"
+    },
+    {
+      "item_id": "618bb826-a49f-4de6-b3e3-d1d92dacd76d",
+      "score": 0.016129032258064516,
+      "snippet": "独立的日志任务。",
+      "title": "无关的日志记录",
+      "space_id": "dd406647-ab08-4511-a2ec-20cf86f88928",
+      "status": "active",
+      "channels": {
+        "vector": 0.75
+      },
+      "space_name": "验收项目"
+    }
+  ],
+  "guardrails": {
+    "include_drafts": false,
+    "include_muted_spaces": false,
+    "min_vector_score": 0.55,
+    "draft_fallback_used": false,
+    "filtered_out": {
+      "draft_or_archived": 0,
+      "muted_space": 0,
+      "low_vector_score": 2
+    }
+  }
+}

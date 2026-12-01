@@ -1,0 +1,102 @@
+Resolved 42 packages in 1ms
+   Building explainlab-backend @ file:///C:/Users/wzz/Documents/ChatGPT/nesti%E5%B7%A5%E4%BD%9C%E5%8C%BA/ExplainLab-audit-fixes/backend
+      Built explainlab-backend @ file:///C:/Users/wzz/Documents/ChatGPT/nesti%E5%B7%A5%E4%BD%9C%E5%8C%BA/ExplainLab-audit-fixes/backend
+Prepared 1 package in 2.29s
+Uninstalled 1 package in 2ms
+warning: Failed to hardlink files; falling back to full copy. This may lead to degraded performance.
+         If the cache and target directories are on different filesystems, hardlinking may not be supported.
+         If this is intentional, set `export UV_LINK_MODE=copy` or use `--link-mode=copy` to suppress this warning.
+Installed 1 package in 14ms
+ ~ explainlab-backend==0.1.0 (from file:///C:/Users/wzz/Documents/ChatGPT/nesti%E5%B7%A5%E4%BD%9C%E5%8C%BA/ExplainLab-audit-fixes/backend)
+{
+  "fixture_ids": {
+    "candidate_under_055": "7e8efd95-b3c2-4da1-895b-60a962bc27e6",
+    "candidate_under_040": "13cf8ed5-c685-45cc-948d-b91509e62986"
+  },
+  "default_threshold": 0.4,
+  "default_filtered_out": {
+    "draft_or_archived": 0,
+    "muted_space": 0,
+    "low_vector_score": 1
+  },
+  "default_candidate_vector": 0.5000000000000001,
+  "explicit_threshold": 0.55,
+  "explicit_filtered_out": {
+    "draft_or_archived": 0,
+    "muted_space": 0,
+    "low_vector_score": 2
+  },
+  "explicit_contains_candidate": false,
+  "direct_http_has_guardrails": false,
+  "direct_http_contains_both_candidates": true
+}
+{
+  "http_backend": {
+    "pid": 36872,
+    "started_at_utc": "2026-12-01T09:07:15.740732+00:00",
+    "started_at_local": "2026-12-01T09:07:15.740732+00:00",
+    "cwd": "C:\\Users\\wzz\\Documents\\ChatGPT\\nesti工作区\\ExplainLab-audit-fixes",
+    "command_line": "D:\\Dev\\Python\\Python311\\python.exe -B C:\\Users\\wzz\\Documents\\ChatGPT\\nesti工作区\\ExplainLab-audit-fixes\\docs\\acceptance\\V3-1-release-evidence\\20261201\\01-gates\\gate03-driver.py.txt --serve C:\\Users\\wzz\\AppData\\Local\\Temp\\explainlab-gate03-lorxswh5",
+    "argv": [
+      "D:\\Dev\\Python\\Python311\\python.exe",
+      "-B",
+      "C:\\Users\\wzz\\Documents\\ChatGPT\\nesti工作区\\ExplainLab-audit-fixes\\docs\\acceptance\\V3-1-release-evidence\\20261201\\01-gates\\gate03-driver.py.txt",
+      "--serve",
+      "C:\\Users\\wzz\\AppData\\Local\\Temp\\explainlab-gate03-lorxswh5"
+    ],
+    "explicit_environment": {
+      "PYTHONPATH": "C:\\Users\\wzz\\Documents\\ChatGPT\\nesti工作区\\ExplainLab-audit-fixes\\backend;C:\\Users\\wzz\\Documents\\ChatGPT\\nesti工作区\\ExplainLab-audit-fixes\\knowledge-core\\src;C:\\Users\\wzz\\Documents\\ChatGPT\\nesti工作区\\ExplainLab-audit-fixes\\.venv\\Lib\\site-packages",
+      "PYTHONUTF8": "1",
+      "PYTHONDONTWRITEBYTECODE": "1"
+    },
+    "base_url": "http://127.0.0.1:57723"
+  },
+  "mcp_stdio": {
+    "pid": 41140,
+    "started_at_utc": "2026-12-01T09:07:18.517725+00:00",
+    "started_at_local": "2026-12-01T09:07:18.517725+00:00",
+    "cwd": "C:\\Users\\wzz\\Documents\\ChatGPT\\nesti工作区\\ExplainLab-audit-fixes",
+    "command_line": "D:\\Dev\\Python\\Python311\\python.exe -B -m app.mcp_server",
+    "argv": [
+      "D:\\Dev\\Python\\Python311\\python.exe",
+      "-B",
+      "-m",
+      "app.mcp_server"
+    ],
+    "explicit_environment": {
+      "PYTHONPATH": "C:\\Users\\wzz\\Documents\\ChatGPT\\nesti工作区\\ExplainLab-audit-fixes\\backend;C:\\Users\\wzz\\Documents\\ChatGPT\\nesti工作区\\ExplainLab-audit-fixes\\knowledge-core\\src;C:\\Users\\wzz\\Documents\\ChatGPT\\nesti工作区\\ExplainLab-audit-fixes\\.venv\\Lib\\site-packages",
+      "PYTHONUTF8": "1",
+      "PYTHONDONTWRITEBYTECODE": "1",
+      "EXPLAINLAB_API_URL": "http://127.0.0.1:57723"
+    }
+  }
+}
+
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"explainlab_search_knowledge","arguments":{"query":"向量纯语义阈值","mode":"vector"}}}
+
+{"jsonrpc": "2.0", "id": 2, "result": {"content": [{"type": "text", "text": "{\n  \"query\": \"向量纯语义阈值\",\n  \"mode\": \"vector\",\n  \"count\": 3,\n  \"embed_capability\": \"supported\",\n  \"results\": [\n    {\n      \"item_id\": \"f1b3315c-af90-4da1-8d0a-a01a99af80b3\",\n      \"score\": 0.01639344262295082,\n      \"snippet\": \"中文召回样例。图谱回传验收包含 RRF 校准。\",\n      \"title\": \"知识图谱回传策略\",\n      \"space_id\": \"1878f736-b559-4aeb-88e6-4ec6287e39b4\",\n      \"status\": \"active\",\n      \"channels\": {\n        \"vector\": 0.95\n      },\n      \"space_name\": \"验收项目\"\n    },\n    {\n      \"item_id\": \"949b2bee-f492-4171-a4bf-3deda4e583d0\",\n      \"score\": 0.016129032258064516,\n      \"snippet\": \"独立的日志任务。\",\n      \"title\": \"无关的日志记录\",\n      \"space_id\": \"1878f736-b559-4aeb-88e6-4ec6287e39b4\",\n      \"status\": \"active\",\n      \"channels\": {\n        \"vector\": 0.75\n      },\n      \"space_name\": \"验收项目\"\n    },\n    {\n      \"item_id\": \"7e8efd95-b3c2-4da1-895b-60a962bc27e6\",\n      \"score\": 0.015873015873015872,\n      \"snippet\": \"仅通过语义通道甲\",\n      \"title\": \"纯向量相似度 0.50\",\n      \"space_id\": \"1878f736-b559-4aeb-88e6-4ec6287e39b4\",\n      \"status\": \"active\",\n      \"channels\": {\n        \"vector\": 0.5000000000000001\n      },\n      \"space_name\": \"验收项目\"\n    }\n  ],\n  \"guardrails\": {\n    \"include_drafts\": false,\n    \"include_muted_spaces\": false,\n    \"min_vector_score\": 0.4,\n    \"draft_fallback_used\": false,\n    \"filtered_out\": {\n      \"draft_or_archived\": 0,\n      \"muted_space\": 0,\n      \"low_vector_score\": 1\n    }\n  }\n}"}], "isError": false}}
+
+{"jsonrpc": "2.0", "id": 3, "result": {"content": [{"type": "text", "text": "{\n  \"query\": \"向量纯语义阈值\",\n  \"mode\": \"vector\",\n  \"count\": 2,\n  \"embed_capability\": \"supported\",\n  \"results\": [\n    {\n      \"item_id\": \"f1b3315c-af90-4da1-8d0a-a01a99af80b3\",\n      \"score\": 0.01639344262295082,\n      \"snippet\": \"中文召回样例。图谱回传验收包含 RRF 校准。\",\n      \"title\": \"知识图谱回传策略\",\n      \"space_id\": \"1878f736-b559-4aeb-88e6-4ec6287e39b4\",\n      \"status\": \"active\",\n      \"channels\": {\n        \"vector\": 0.95\n      },\n      \"space_name\": \"验收项目\"\n    },\n    {\n      \"item_id\": \"949b2bee-f492-4171-a4bf-3deda4e583d0\",\n      \"score\": 0.016129032258064516,\n      \"snippet\": \"独立的日志任务。\",\n      \"title\": \"无关的日志记录\",\n      \"space_id\": \"1878f736-b559-4aeb-88e6-4ec6287e39b4\",\n      \"status\": \"active\",\n      \"channels\": {\n        \"vector\": 0.75\n      },\n      \"space_name\": \"验收项目\"\n    }\n  ],\n  \"guardrails\": {\n    \"include_drafts\": false,\n    \"include_muted_spaces\": false,\n    \"min_vector_score\": 0.55,\n    \"draft_fallback_used\": false,\n    \"filtered_out\": {\n      \"draft_or_archived\": 0,\n      \"muted_space\": 0,\n      \"low_vector_score\": 2\n    }\n  }\n}"}], "isError": false}}
+
+{
+  "fixture_ids": {
+    "candidate_under_055": "7e8efd95-b3c2-4da1-895b-60a962bc27e6",
+    "candidate_under_040": "13cf8ed5-c685-45cc-948d-b91509e62986"
+  },
+  "default_threshold": 0.4,
+  "default_filtered_out": {
+    "draft_or_archived": 0,
+    "muted_space": 0,
+    "low_vector_score": 1
+  },
+  "default_candidate_vector": 0.5000000000000001,
+  "explicit_threshold": 0.55,
+  "explicit_filtered_out": {
+    "draft_or_archived": 0,
+    "muted_space": 0,
+    "low_vector_score": 2
+  },
+  "explicit_contains_candidate": false,
+  "direct_http_has_guardrails": false,
+  "direct_http_contains_both_candidates": true
+}

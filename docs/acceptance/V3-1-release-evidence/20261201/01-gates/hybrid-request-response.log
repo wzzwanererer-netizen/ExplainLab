@@ -1,0 +1,64 @@
+[HYBRID_SQLITE]
+{
+  "request": {
+    "query": "图谱回传验收",
+    "mode": "hybrid",
+    "limit": 4
+  },
+  "timed_query_ms": 5.727,
+  "embedding": "fixed local test vectors, no external model call",
+  "response": {
+    "query": "图谱回传验收",
+    "mode": "hybrid",
+    "count": 4,
+    "embed_capability": "supported",
+    "results": [
+      {
+        "item_id": "12290d3c-3c57-4960-a2ae-2a2588f5f5f2",
+        "score": 0.03278688524590164,
+        "snippet": "中文召回样例。图谱回传验收包含 RRF 校准。",
+        "title": "知识图谱回传策略",
+        "space_id": "1cdd3d98-ae17-4dbc-9819-65b8bfde667c",
+        "status": "active",
+        "channels": {
+          "fts": -1.5759082015279495,
+          "vector": 0.95
+        }
+      },
+      {
+        "item_id": "8f9e5a48-21e8-4252-b4ab-ab7799f29223",
+        "score": 0.016129032258064516,
+        "snippet": "独立的日志任务。",
+        "title": "无关的日志记录",
+        "space_id": "1cdd3d98-ae17-4dbc-9819-65b8bfde667c",
+        "status": "active",
+        "channels": {
+          "vector": 0.75
+        }
+      },
+      {
+        "item_id": "1048ce3f-af42-48a9-b0e3-249d218baaed",
+        "score": 0.015873015873015872,
+        "snippet": "仅通过语义通道甲",
+        "title": "纯向量相似度 0.50",
+        "space_id": "1cdd3d98-ae17-4dbc-9819-65b8bfde667c",
+        "status": "active",
+        "channels": {
+          "vector": 0.5000000000000001
+        }
+      },
+      {
+        "item_id": "02ee9c94-ce18-4784-adf1-6c02eae5b603",
+        "score": 0.015625,
+        "snippet": "仅通过语义通道乙",
+        "title": "纯向量相似度 0.39",
+        "space_id": "1cdd3d98-ae17-4dbc-9819-65b8bfde667c",
+        "status": "active",
+        "channels": {
+          "vector": 0.39000000000000007
+        }
+      }
+    ]
+  }
+}
+

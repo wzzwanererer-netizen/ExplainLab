@@ -1,0 +1,49 @@
+FILE: C:\Users\wzz\Documents\ChatGPT\nesti工作区\ExplainLab-audit-fixes\backend\app\mcp_server.py
+SHA256: 2a6ad7d0417b1c8ca76a336604e998f7dc0d4bc699a796b6563f5e5ce3681778
+33: DEFAULT_MIN_VECTOR_SCORE = 0.40
+475:     def _search_knowledge(self, args: dict[str, Any]) -> Any:
+478:         explicit_space_id = args.get("space_id")
+479:         include_drafts = bool(args.get("include_drafts", False))
+480:         include_muted_spaces = bool(args.get("include_muted_spaces", False))
+481:         raw_min_score = args.get("min_vector_score")
+482:         min_vector_score = (
+483:             float(raw_min_score) if raw_min_score is not None else DEFAULT_MIN_VECTOR_SCORE
+484:         )
+485: 
+486:         # 放大后端候选集，避免有效 active 记忆被前置的 draft/测试空间挤出 top-K
+487:         fetch_limit = min(max(limit * 3, 24), 100)
+488:         params: dict[str, Any] = {"query": args["query"], "limit": fetch_limit}
+489:         if explicit_space_id:
+490:             params["space_id"] = explicit_space_id
+491:         if args.get("mode"):
+492:             params["mode"] = args["mode"]
+493: 
+494:         _, data = self._request("GET", "/api/search", params=params)
+495:         if not isinstance(data, dict) or not isinstance(data.get("results"), list):
+529:             channels = hit.get("channels")
+530:             if (
+531:                 isinstance(channels, dict)
+532:                 and "fts" not in channels
+533:                 and "vector" in channels
+534:                 and float(channels["vector"]) < min_vector_score
+535:             ):
+536:                 filtered_out["low_vector_score"] += 1
+537:                 continue
+538: 
+539:             enriched = dict(hit)
+540:             enriched["space_name"] = space_name
+541: 
+542:             kept.append(enriched)
+543:             if len(kept) >= limit:
+544:                 break
+545: 
+546:         result = dict(data)
+547:         result["results"] = kept
+548:         result["count"] = len(kept)
+549:         result["guardrails"] = {
+550:             "include_drafts": include_drafts,
+551:             "include_muted_spaces": include_muted_spaces,
+552:             "min_vector_score": min_vector_score,
+553:             "draft_fallback_used": False,
+554:             "filtered_out": filtered_out,
+555:         }

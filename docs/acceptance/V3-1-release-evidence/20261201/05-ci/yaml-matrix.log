@@ -1,0 +1,30 @@
+[CI_YAML]
+{
+  "safe_load": "passed",
+  "sha256": "37c7847bbb956cce9d18ffa02ca41623fb8f77e2014984d1680a0386c14a68e0",
+  "triggers": {
+    "push": {
+      "branches": [
+        "main"
+      ]
+    },
+    "pull_request": {
+      "branches": [
+        "main"
+      ]
+    }
+  },
+  "three_os": [
+    "ubuntu-latest",
+    "macos-latest",
+    "windows-latest"
+  ],
+  "frontend_three_os": [
+    "ubuntu-latest",
+    "macos-latest",
+    "windows-latest"
+  ],
+  "postgres_runner": "ubuntu-latest",
+  "status": "This local revision has not run in real CI."
+}
+

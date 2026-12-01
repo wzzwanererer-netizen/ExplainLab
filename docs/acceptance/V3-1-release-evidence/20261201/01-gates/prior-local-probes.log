@@ -1,0 +1,501 @@
+C:\Users\wzz\Documents\ChatGPT\nesti工作区\ExplainLab-audit-fixes\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+Repository: C:\Users\wzz\Documents\ChatGPT\nesti工作区\ExplainLab-audit-fixes
+
+[CI_YAML]
+{
+  "safe_load": "passed",
+  "sha256": "37c7847bbb956cce9d18ffa02ca41623fb8f77e2014984d1680a0386c14a68e0",
+  "triggers": {
+    "push": {
+      "branches": [
+        "main"
+      ]
+    },
+    "pull_request": {
+      "branches": [
+        "main"
+      ]
+    }
+  },
+  "three_os": [
+    "ubuntu-latest",
+    "macos-latest",
+    "windows-latest"
+  ],
+  "frontend_three_os": [
+    "ubuntu-latest",
+    "macos-latest",
+    "windows-latest"
+  ],
+  "postgres_runner": "ubuntu-latest",
+  "status": "This local revision has not run in real CI."
+}
+
+[HYBRID_SQLITE]
+{
+  "request": {
+    "query": "图谱回传验收",
+    "mode": "hybrid",
+    "limit": 4
+  },
+  "timed_query_ms": 5.727,
+  "embedding": "fixed local test vectors, no external model call",
+  "response": {
+    "query": "图谱回传验收",
+    "mode": "hybrid",
+    "count": 4,
+    "embed_capability": "supported",
+    "results": [
+      {
+        "item_id": "12290d3c-3c57-4960-a2ae-2a2588f5f5f2",
+        "score": 0.03278688524590164,
+        "snippet": "中文召回样例。图谱回传验收包含 RRF 校准。",
+        "title": "知识图谱回传策略",
+        "space_id": "1cdd3d98-ae17-4dbc-9819-65b8bfde667c",
+        "status": "active",
+        "channels": {
+          "fts": -1.5759082015279495,
+          "vector": 0.95
+        }
+      },
+      {
+        "item_id": "8f9e5a48-21e8-4252-b4ab-ab7799f29223",
+        "score": 0.016129032258064516,
+        "snippet": "独立的日志任务。",
+        "title": "无关的日志记录",
+        "space_id": "1cdd3d98-ae17-4dbc-9819-65b8bfde667c",
+        "status": "active",
+        "channels": {
+          "vector": 0.75
+        }
+      },
+      {
+        "item_id": "1048ce3f-af42-48a9-b0e3-249d218baaed",
+        "score": 0.015873015873015872,
+        "snippet": "仅通过语义通道甲",
+        "title": "纯向量相似度 0.50",
+        "space_id": "1cdd3d98-ae17-4dbc-9819-65b8bfde667c",
+        "status": "active",
+        "channels": {
+          "vector": 0.5000000000000001
+        }
+      },
+      {
+        "item_id": "02ee9c94-ce18-4784-adf1-6c02eae5b603",
+        "score": 0.015625,
+        "snippet": "仅通过语义通道乙",
+        "title": "纯向量相似度 0.39",
+        "space_id": "1cdd3d98-ae17-4dbc-9819-65b8bfde667c",
+        "status": "active",
+        "channels": {
+          "vector": 0.39000000000000007
+        }
+      }
+    ]
+  }
+}
+
+[GATE01_AND_02_AND_04]
+{
+  "raw_http_control": {
+    "query": "闸门验收标识",
+    "mode": "fts",
+    "count": 4,
+    "embed_capability": "configured",
+    "results": [
+      {
+        "item_id": "8a8e0cd9-05e0-4737-850c-c3e797532162",
+        "score": 0.01639344262295082,
+        "snippet": "闸门验收标识",
+        "title": "已生效控制条目",
+        "space_id": "1cdd3d98-ae17-4dbc-9819-65b8bfde667c",
+        "status": "active",
+        "channels": {
+          "fts": -0.2637491677489672
+        }
+      },
+      {
+        "item_id": "989aa429-2da9-40cb-aa1b-4688d812640a",
+        "score": 0.016129032258064516,
+        "snippet": "闸门验收标识",
+        "title": "测试空间控制条目",
+        "space_id": "2b6109cb-d780-4c28-9531-74ea26219771",
+        "status": "active",
+        "channels": {
+          "fts": -0.25736241660168274
+        }
+      },
+      {
+        "item_id": "56061625-7619-473f-8ac7-2ddbf968fb9c",
+        "score": 0.015873015873015872,
+        "snippet": "闸门验收标识",
+        "title": "哨兵空间控制条目",
+        "space_id": "6623eaf7-5eb0-49d5-bedb-9be2150e5b1c",
+        "status": "active",
+        "channels": {
+          "fts": -0.25736241660168274
+        }
+      },
+      {
+        "item_id": "f3dbc04f-be9b-4358-a67d-b8749ad49a99",
+        "score": 0.015625,
+        "snippet": "闸门验收标识。只存在于草稿的记录。",
+        "title": "草稿控制条目",
+        "space_id": "1cdd3d98-ae17-4dbc-9819-65b8bfde667c",
+        "status": "draft",
+        "channels": {
+          "fts": -0.2113100843231784
+        }
+      }
+    ]
+  },
+  "default_mcp": {
+    "query": "闸门验收标识",
+    "mode": "fts",
+    "count": 1,
+    "embed_capability": "configured",
+    "results": [
+      {
+        "item_id": "8a8e0cd9-05e0-4737-850c-c3e797532162",
+        "score": 0.01639344262295082,
+        "snippet": "闸门验收标识",
+        "title": "已生效控制条目",
+        "space_id": "1cdd3d98-ae17-4dbc-9819-65b8bfde667c",
+        "status": "active",
+        "channels": {
+          "fts": -0.2637491677489672
+        },
+        "space_name": "验收项目"
+      }
+    ],
+    "guardrails": {
+      "include_drafts": false,
+      "include_muted_spaces": false,
+      "min_vector_score": 0.4,
+      "draft_fallback_used": false,
+      "filtered_out": {
+        "draft_or_archived": 1,
+        "muted_space": 2,
+        "low_vector_score": 0
+      }
+    }
+  },
+  "draft_only_default": {
+    "query": "只存在于草稿的记录",
+    "mode": "fts",
+    "count": 0,
+    "embed_capability": "configured",
+    "results": [],
+    "guardrails": {
+      "include_drafts": false,
+      "include_muted_spaces": false,
+      "min_vector_score": 0.4,
+      "draft_fallback_used": false,
+      "filtered_out": {
+        "draft_or_archived": 1,
+        "muted_space": 0,
+        "low_vector_score": 0
+      }
+    }
+  },
+  "draft_opt_in": {
+    "query": "只存在于草稿的记录",
+    "mode": "fts",
+    "count": 1,
+    "embed_capability": "configured",
+    "results": [
+      {
+        "item_id": "f3dbc04f-be9b-4358-a67d-b8749ad49a99",
+        "score": 0.01639344262295082,
+        "snippet": "闸门验收标识。只存在于草稿的记录。",
+        "title": "草稿控制条目",
+        "space_id": "1cdd3d98-ae17-4dbc-9819-65b8bfde667c",
+        "status": "draft",
+        "channels": {
+          "fts": -1.8265681216531606
+        },
+        "space_name": "验收项目"
+      }
+    ],
+    "guardrails": {
+      "include_drafts": true,
+      "include_muted_spaces": false,
+      "min_vector_score": 0.4,
+      "draft_fallback_used": false,
+      "filtered_out": {
+        "draft_or_archived": 0,
+        "muted_space": 0,
+        "low_vector_score": 0
+      }
+    }
+  },
+  "muted_spaces_opt_in": {
+    "query": "闸门验收标识",
+    "mode": "fts",
+    "count": 3,
+    "embed_capability": "configured",
+    "results": [
+      {
+        "item_id": "8a8e0cd9-05e0-4737-850c-c3e797532162",
+        "score": 0.01639344262295082,
+        "snippet": "闸门验收标识",
+        "title": "已生效控制条目",
+        "space_id": "1cdd3d98-ae17-4dbc-9819-65b8bfde667c",
+        "status": "active",
+        "channels": {
+          "fts": -0.2637491677489672
+        },
+        "space_name": "验收项目"
+      },
+      {
+        "item_id": "989aa429-2da9-40cb-aa1b-4688d812640a",
+        "score": 0.016129032258064516,
+        "snippet": "闸门验收标识",
+        "title": "测试空间控制条目",
+        "space_id": "2b6109cb-d780-4c28-9531-74ea26219771",
+        "status": "active",
+        "channels": {
+          "fts": -0.25736241660168274
+        },
+        "space_name": "验收测试沙箱"
+      },
+      {
+        "item_id": "56061625-7619-473f-8ac7-2ddbf968fb9c",
+        "score": 0.015873015873015872,
+        "snippet": "闸门验收标识",
+        "title": "哨兵空间控制条目",
+        "space_id": "6623eaf7-5eb0-49d5-bedb-9be2150e5b1c",
+        "status": "active",
+        "channels": {
+          "fts": -0.25736241660168274
+        },
+        "space_name": "文件夹 · 验收哨兵"
+      }
+    ],
+    "guardrails": {
+      "include_drafts": false,
+      "include_muted_spaces": true,
+      "min_vector_score": 0.4,
+      "draft_fallback_used": false,
+      "filtered_out": {
+        "draft_or_archived": 1,
+        "muted_space": 0,
+        "low_vector_score": 0
+      }
+    }
+  }
+}
+
+[GATE03_COUNTEREXAMPLE]
+{
+  "candidate_under_test": "1048ce3f-af42-48a9-b0e3-249d218baaed",
+  "controlled_similarity": 0.5,
+  "default_mcp": {
+    "query": "向量纯语义阈值",
+    "mode": "vector",
+    "count": 3,
+    "embed_capability": "supported",
+    "results": [
+      {
+        "item_id": "12290d3c-3c57-4960-a2ae-2a2588f5f5f2",
+        "score": 0.01639344262295082,
+        "snippet": "中文召回样例。图谱回传验收包含 RRF 校准。",
+        "title": "知识图谱回传策略",
+        "space_id": "1cdd3d98-ae17-4dbc-9819-65b8bfde667c",
+        "status": "active",
+        "channels": {
+          "vector": 0.95
+        },
+        "space_name": "验收项目"
+      },
+      {
+        "item_id": "8f9e5a48-21e8-4252-b4ab-ab7799f29223",
+        "score": 0.016129032258064516,
+        "snippet": "独立的日志任务。",
+        "title": "无关的日志记录",
+        "space_id": "1cdd3d98-ae17-4dbc-9819-65b8bfde667c",
+        "status": "active",
+        "channels": {
+          "vector": 0.75
+        },
+        "space_name": "验收项目"
+      },
+      {
+        "item_id": "1048ce3f-af42-48a9-b0e3-249d218baaed",
+        "score": 0.015873015873015872,
+        "snippet": "仅通过语义通道甲",
+        "title": "纯向量相似度 0.50",
+        "space_id": "1cdd3d98-ae17-4dbc-9819-65b8bfde667c",
+        "status": "active",
+        "channels": {
+          "vector": 0.5000000000000001
+        },
+        "space_name": "验收项目"
+      }
+    ],
+    "guardrails": {
+      "include_drafts": false,
+      "include_muted_spaces": false,
+      "min_vector_score": 0.4,
+      "draft_fallback_used": false,
+      "filtered_out": {
+        "draft_or_archived": 0,
+        "muted_space": 0,
+        "low_vector_score": 1
+      }
+    }
+  },
+  "override_0_55": {
+    "query": "向量纯语义阈值",
+    "mode": "vector",
+    "count": 2,
+    "embed_capability": "supported",
+    "results": [
+      {
+        "item_id": "12290d3c-3c57-4960-a2ae-2a2588f5f5f2",
+        "score": 0.01639344262295082,
+        "snippet": "中文召回样例。图谱回传验收包含 RRF 校准。",
+        "title": "知识图谱回传策略",
+        "space_id": "1cdd3d98-ae17-4dbc-9819-65b8bfde667c",
+        "status": "active",
+        "channels": {
+          "vector": 0.95
+        },
+        "space_name": "验收项目"
+      },
+      {
+        "item_id": "8f9e5a48-21e8-4252-b4ab-ab7799f29223",
+        "score": 0.016129032258064516,
+        "snippet": "独立的日志任务。",
+        "title": "无关的日志记录",
+        "space_id": "1cdd3d98-ae17-4dbc-9819-65b8bfde667c",
+        "status": "active",
+        "channels": {
+          "vector": 0.75
+        },
+        "space_name": "验收项目"
+      }
+    ],
+    "guardrails": {
+      "include_drafts": false,
+      "include_muted_spaces": false,
+      "min_vector_score": 0.55,
+      "draft_fallback_used": false,
+      "filtered_out": {
+        "draft_or_archived": 0,
+        "muted_space": 0,
+        "low_vector_score": 2
+      }
+    }
+  }
+}
+
+[SCAN_WITHOUT_MODEL_ADAPTER]
+{
+  "http_status": 503,
+  "payload": {
+    "detail": "模型未配置：请在 backend/.env 设置 MODEL_PROVIDER、MODEL_BASE_URL、MODEL_API_KEY、MODEL_NAME"
+  }
+}
+
+[FOLDER_SCAN]
+{
+  "http_status": 200,
+  "payload": {
+    "folder_id": "26602132c0ea",
+    "scanned_files": 2,
+    "skipped_files": 0,
+    "created_items": [
+      {
+        "id": "4786b0f4-b809-4779-8ea8-be8c84bb4d1c",
+        "title": "source-word",
+        "file_path": "C:\\Users\\wzz\\Documents\\ChatGPT\\nesti工作区\\ExplainLab-验收证据\\inputs\\source-word.docx",
+        "kind": "document"
+      },
+      {
+        "id": "a361bad6-7fd8-45ff-a330-82e346fae252",
+        "title": "source-document",
+        "file_path": "C:\\Users\\wzz\\Documents\\ChatGPT\\nesti工作区\\ExplainLab-验收证据\\inputs\\source-document.pdf",
+        "kind": "document"
+      }
+    ],
+    "errors": []
+  }
+}
+
+[PDF_FTS]
+{
+  "keyword": "quartz orbit validation ux4729",
+  "http_status": 200,
+  "payload": {
+    "query": "quartz orbit validation ux4729",
+    "mode": "fts",
+    "count": 1,
+    "embed_capability": "configured",
+    "results": [
+      {
+        "item_id": "a361bad6-7fd8-45ff-a330-82e346fae252",
+        "score": 0.01639344262295082,
+        "snippet": "quartz orbit validation ux4729\n\n> 原文件：`source-document.pdf` · 所属监控目录：验收输入\n\n#文件夹收",
+        "title": "source-document",
+        "space_id": "6903f42e-ecbc-4f14-bda3-235f155f37fd",
+        "status": "draft",
+        "channels": {
+          "fts": -1.2922364241346784
+        }
+      }
+    ]
+  }
+}
+
+[WORD_FTS]
+{
+  "keyword": "cedar archive validation wx1375",
+  "http_status": 200,
+  "payload": {
+    "query": "cedar archive validation wx1375",
+    "mode": "fts",
+    "count": 1,
+    "embed_capability": "configured",
+    "results": [
+      {
+        "item_id": "4786b0f4-b809-4779-8ea8-be8c84bb4d1c",
+        "score": 0.01639344262295082,
+        "snippet": " 1 条知识  |  导出日期 2026-12-01\nWord content\ncedar archive validation wx1375\n\n> 原文件：`",
+        "title": "source-word",
+        "space_id": "6903f42e-ecbc-4f14-bda3-235f155f37fd",
+        "status": "draft",
+        "channels": {
+          "fts": -0.8261372951348257
+        }
+      }
+    ]
+  }
+}
+
+[EXPORT_API_DOCX]
+{
+  "http_status": 200,
+  "content_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "bytes": 2105
+}
+
+[EXPORT_API_PPTX]
+{
+  "http_status": 200,
+  "content_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "bytes": 7142
+}
+
+[EXPORT_API_HTML_PDF]
+{
+  "http_status": 200,
+  "item_count": 1
+}
+
+[EXPORT_API_HTML_CARD]
+{
+  "http_status": 200,
+  "item_count": 1
+}

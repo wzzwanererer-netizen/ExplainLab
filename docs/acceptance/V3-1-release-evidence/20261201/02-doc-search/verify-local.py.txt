@@ -1,0 +1,250 @@
+"""ExplainLab acceptance probes. Uses only generated documents and a temporary SQLite DB."""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import sys
+import tempfile
+from pathlib import Path
+from time import perf_counter_ns
+from uuid import UUID
+
+import yaml
+from fastapi.testclient import TestClient
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+from sqlalchemy.orm import Session
+
+import app.models
+from app.core.config import Settings
+from app.db.base import Base
+from app.db.session import create_engine_from_url, dispose_db
+from app.dependencies import get_embedder, get_model_adapter
+from app.main import create_app
+from app.mcp_server import ExplainLabMCPServer
+from app.models import KnowledgeSpace
+from app.services.doc_export import ExportItem, build_docx_bytes
+from app.services.knowledge import SQLAlchemyKnowledgeRepository
+from app.services.retrieval import JsonVectorStore
+from knowledge_core.domain.entities import KnowledgeItem, KnowledgeStatus
+
+OUT = Path(__file__).resolve().parent
+ROOT = Path(sys.argv[1]).resolve()
+PDF_MARKER = "quartz orbit validation ux4729"
+WORD_MARKER = "cedar archive validation wx1375"
+
+
+class FixedEmbedding:
+    async def embed(self, texts):
+        return [[1.0, 0.0] for _ in texts]
+
+
+class UnusedSummaryAdapter:
+    async def generate(self, *_args, **_kwargs):
+        raise AssertionError("L1 directory ingestion must not invoke model generation")
+
+
+def print_json(label, value):
+    print(f"\n[{label}]")
+    print(json.dumps(value, indent=2, ensure_ascii=False))
+
+
+def write_pdf(path):
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=300, height=200)
+    name = NameObject
+    font = DictionaryObject({
+        name("/Type"): name("/Font"),
+        name("/Subtype"): name("/Type1"),
+        name("/BaseFont"): name("/Helvetica"),
+    })
+    page[name("/Resources")] = DictionaryObject({
+        name("/Font"): DictionaryObject({name("/F1"): font}),
+    })
+    stream = DecodedStreamObject()
+    stream.set_data(f"BT /F1 11 Tf 25 140 Td ({PDF_MARKER}) Tj ET".encode("ascii"))
+    page.replace_contents(stream.flate_encode())
+    writer.write(path)
+    assert PDF_MARKER.encode() not in path.read_bytes()
+
+
+def quality_snapshot(response):
+    return {
+        "http_status": response.status_code,
+        "payload": response.json(),
+    }
+
+
+def seed(engine):
+    with Session(engine) as session:
+        project = KnowledgeSpace(name="验收项目", kind="project")
+        test = KnowledgeSpace(name="验收测试沙箱", kind="project")
+        sentinel = KnowledgeSpace(name="文件夹 · 验收哨兵", kind="project")
+        session.add_all([project, test, sentinel])
+        session.flush()
+        repo = SQLAlchemyKnowledgeRepository(session)
+        vectors = JsonVectorStore(session)
+
+        def add(title, content, space, status=KnowledgeStatus.ACTIVE, similarity=None):
+            item = repo.save(KnowledgeItem(
+                title=title, content=content, space_id=space.id, status=status,
+            ))
+            if similarity is not None:
+                vectors.upsert(item.id, [similarity, math.sqrt(1 - similarity ** 2)], "fixed-test")
+            return item
+
+        hybrid = add("知识图谱回传策略", "中文召回样例。图谱回传验收包含 RRF 校准。", project, similarity=.95)
+        add("无关的日志记录", "独立的日志任务。", project, similarity=.75)
+        active = add("已生效控制条目", "闸门验收标识", project)
+        draft = add("草稿控制条目", "闸门验收标识。只存在于草稿的记录。", project, KnowledgeStatus.DRAFT)
+        muted_test = add("测试空间控制条目", "闸门验收标识", test)
+        muted_sentinel = add("哨兵空间控制条目", "闸门验收标识", sentinel)
+        below_055 = add("纯向量相似度 0.50", "仅通过语义通道甲", project, similarity=.50)
+        below_040 = add("纯向量相似度 0.39", "仅通过语义通道乙", project, similarity=.39)
+        export = add("本地知识验收样例", "# 本地知识验收样例\n\n归档核验标记。\n\n- 第一项检查\n- 第二项检查\n\n| 项目 | 结果 |\n| --- | --- |\n| 导出 | 样本 |", project)
+        session.commit()
+    return hybrid, active, draft, muted_test, muted_sentinel, below_055, below_040, export
+
+
+def main():
+    print("Repository:", ROOT)
+    workflow_path = ROOT / ".github/workflows/ci.yml"
+    workflow_source = workflow_path.read_text(encoding="utf-8")
+    yaml.safe_load(workflow_source)
+    workflow = yaml.load(workflow_source, Loader=yaml.BaseLoader)
+    print_json("CI_YAML", {
+        "safe_load": "passed",
+        "sha256": hashlib.sha256(workflow_source.encode()).hexdigest(),
+        "triggers": workflow["on"],
+        "three_os": workflow["jobs"]["backend-and-core"]["strategy"]["matrix"]["os"],
+        "frontend_three_os": workflow["jobs"]["frontend-and-desktop"]["strategy"]["matrix"]["os"],
+        "postgres_runner": workflow["jobs"]["postgres-integration"]["runs-on"],
+        "status": "This local revision has not run in real CI."
+    })
+    with tempfile.TemporaryDirectory(prefix="explainlab-validation-") as scratch:
+        root = Path(scratch)
+        settings = Settings(
+            database_url=f"sqlite:///{(root / 'acceptance.db').as_posix()}",
+            data_dir=root / "data",
+            model_provider=None,
+            model_base_url=None,
+            model_api_key=None,
+            model_name=None,
+            _env_file=None,
+        )
+        engine = create_engine_from_url(settings.database_url)
+        Base.metadata.create_all(engine)
+        hybrid, active, draft, muted_test, muted_sentinel, low, lower, export = seed(engine)
+        app = create_app(settings)
+        app.dependency_overrides[get_embedder] = FixedEmbedding
+        with TestClient(app, raise_server_exceptions=True) as client:
+            query = {"query": "图谱回传验收", "mode": "hybrid", "limit": 4}
+            client.get("/api/search", params=query).raise_for_status()
+            start = perf_counter_ns()
+            response = client.get("/api/search", params=query)
+            elapsed_ms = (perf_counter_ns() - start) / 1_000_000
+            response.raise_for_status()
+            body = response.json()
+            assert body["results"][0]["item_id"] == str(hybrid.id)
+            assert set(body["results"][0]["channels"]) == {"fts", "vector"}
+            print_json("HYBRID_SQLITE", {
+                "request": query, "timed_query_ms": round(elapsed_ms, 3),
+                "embedding": "fixed local test vectors, no external model call",
+                "response": body,
+            })
+
+            server = ExplainLabMCPServer(client=client, api_url="http://testserver")
+
+            def mcp(**arguments):
+                rpc = server.handle_message({
+                    "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                    "params": {"name": "explainlab_search_knowledge", "arguments": arguments},
+                })
+                assert rpc and not rpc["result"]["isError"], rpc
+                return json.loads(rpc["result"]["content"][0]["text"])
+
+            def ids(result):
+                return {item["item_id"] for item in result["results"]}
+
+            raw = client.get("/api/search", params={"query": "闸门验收标识", "mode": "fts"})
+            raw.raise_for_status()
+            assert {str(active.id), str(draft.id), str(muted_test.id), str(muted_sentinel.id)} <= ids(raw.json())
+            filtered = mcp(query="闸门验收标识", mode="fts")
+            draft_only = mcp(query="只存在于草稿的记录", mode="fts")
+            draft_open = mcp(query="只存在于草稿的记录", mode="fts", include_drafts=True)
+            muted_open = mcp(query="闸门验收标识", mode="fts", include_muted_spaces=True)
+            assert ids(filtered) == {str(active.id)}
+            assert draft_only["count"] == 0 and ids(draft_open) == {str(draft.id)}
+            assert ids(muted_open) == {str(active.id), str(muted_test.id), str(muted_sentinel.id)}
+            assert filtered["results"][0]["space_name"] == "验收项目"
+            print_json("GATE01_AND_02_AND_04", {
+                "raw_http_control": raw.json(), "default_mcp": filtered,
+                "draft_only_default": draft_only, "draft_opt_in": draft_open,
+                "muted_spaces_opt_in": muted_open,
+            })
+            default_vector = mcp(query="向量纯语义阈值", mode="vector")
+            override_vector = mcp(query="向量纯语义阈值", mode="vector", min_vector_score=.55)
+            assert str(lower.id) not in ids(default_vector)
+            assert str(low.id) in ids(default_vector) and str(low.id) not in ids(override_vector)
+            print_json("GATE03_COUNTEREXAMPLE", {
+                "candidate_under_test": str(low.id), "controlled_similarity": .5,
+                "default_mcp": default_vector, "override_0_55": override_vector,
+            })
+
+            fixtures = OUT / "inputs"
+            fixtures.mkdir(exist_ok=True)
+            write_pdf(fixtures / "source-document.pdf")
+            (fixtures / "source-word.docx").write_bytes(build_docx_bytes(
+                "Word source", "Validation fixture",
+                [ExportItem(id="word", title="Word content", content=WORD_MARKER, status="active", updated_at="")],
+            ))
+            registered = client.post("/api/folders", json={
+                "path": str(fixtures), "name": "验收输入", "use_ai_summary": False,
+            })
+            registered.raise_for_status()
+            folder_id = registered.json()["id"]
+            scan_path = f"/api/folders/{folder_id}/scan"
+            scan_without_adapter = client.post(scan_path, json={"max_files": 10})
+            print_json("SCAN_WITHOUT_MODEL_ADAPTER", quality_snapshot(scan_without_adapter))
+            app.dependency_overrides[get_model_adapter] = UnusedSummaryAdapter
+            scan = client.post(scan_path, json={"max_files": 10})
+            scan.raise_for_status()
+            scan_result = scan.json()
+            by_file = {Path(item["file_path"]).name: item["id"] for item in scan_result["created_items"]}
+            print_json("FOLDER_SCAN", quality_snapshot(scan))
+            for tag, marker, expected in (
+                ("PDF_FTS", PDF_MARKER, by_file["source-document.pdf"]),
+                ("WORD_FTS", WORD_MARKER, by_file["source-word.docx"]),
+            ):
+                hit = client.get("/api/search", params={
+                    "query": marker, "mode": "fts", "space_id": registered.json()["space_id"],
+                })
+                hit.raise_for_status()
+                assert ids(hit.json()) == {expected}
+                print_json(tag, {"keyword": marker, **quality_snapshot(hit)})
+
+            stage = OUT / "export-input"
+            stage.mkdir(exist_ok=True)
+            payload = {"item_id": str(export.id), "title": "知识验收样例"}
+            for ext in ("docx", "pptx"):
+                result = client.post(f"/api/export/{ext}", json=payload)
+                result.raise_for_status()
+                (stage / f"knowledge.{ext}").write_bytes(result.content)
+                print_json(f"EXPORT_API_{ext.upper()}", {
+                    "http_status": result.status_code, "content_type": result.headers["content-type"],
+                    "bytes": len(result.content),
+                })
+            for mode in ("pdf", "card"):
+                result = client.post("/api/export/html", json={**payload, "mode": mode})
+                result.raise_for_status()
+                (stage / f"{mode}.html").write_text(result.json()["html"], encoding="utf-8")
+                print_json(f"EXPORT_API_HTML_{mode.upper()}", {
+                    "http_status": result.status_code, "item_count": result.json()["item_count"],
+                })
+        dispose_db()
+        engine.dispose()
+
+
+if __name__ == "__main__":
+    main()

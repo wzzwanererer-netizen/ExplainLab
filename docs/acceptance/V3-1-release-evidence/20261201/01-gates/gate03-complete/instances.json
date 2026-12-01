@@ -1,0 +1,41 @@
+{
+  "http_backend": {
+    "pid": 30112,
+    "started_at_utc": "2026-12-01T09:05:11.578916+00:00",
+    "started_at_local": "2026-12-01T09:05:11.578916+00:00",
+    "cwd": "C:\\Users\\wzz\\Documents\\ChatGPT\\nesti工作区\\ExplainLab-audit-fixes",
+    "command_line": "D:\\Dev\\Python\\Python311\\python.exe -B C:\\Users\\wzz\\Documents\\ChatGPT\\nesti工作区\\ExplainLab-audit-fixes\\docs\\acceptance\\V3-1-release-evidence\\20261201\\01-gates\\gate03-driver.py.txt --serve C:\\Users\\wzz\\AppData\\Local\\Temp\\explainlab-gate03-121cs7at",
+    "argv": [
+      "D:\\Dev\\Python\\Python311\\python.exe",
+      "-B",
+      "C:\\Users\\wzz\\Documents\\ChatGPT\\nesti工作区\\ExplainLab-audit-fixes\\docs\\acceptance\\V3-1-release-evidence\\20261201\\01-gates\\gate03-driver.py.txt",
+      "--serve",
+      "C:\\Users\\wzz\\AppData\\Local\\Temp\\explainlab-gate03-121cs7at"
+    ],
+    "explicit_environment": {
+      "PYTHONPATH": "C:\\Users\\wzz\\Documents\\ChatGPT\\nesti工作区\\ExplainLab-audit-fixes\\backend;C:\\Users\\wzz\\Documents\\ChatGPT\\nesti工作区\\ExplainLab-audit-fixes\\knowledge-core\\src;C:\\Users\\wzz\\Documents\\ChatGPT\\nesti工作区\\ExplainLab-audit-fixes\\.venv\\Lib\\site-packages",
+      "PYTHONUTF8": "1",
+      "PYTHONDONTWRITEBYTECODE": "1"
+    },
+    "base_url": "http://127.0.0.1:58050"
+  },
+  "mcp_stdio": {
+    "pid": 41748,
+    "started_at_utc": "2026-12-01T09:05:14.338051+00:00",
+    "started_at_local": "2026-12-01T09:05:14.338051+00:00",
+    "cwd": "C:\\Users\\wzz\\Documents\\ChatGPT\\nesti工作区\\ExplainLab-audit-fixes",
+    "command_line": "D:\\Dev\\Python\\Python311\\python.exe -B -m app.mcp_server",
+    "argv": [
+      "D:\\Dev\\Python\\Python311\\python.exe",
+      "-B",
+      "-m",
+      "app.mcp_server"
+    ],
+    "explicit_environment": {
+      "PYTHONPATH": "C:\\Users\\wzz\\Documents\\ChatGPT\\nesti工作区\\ExplainLab-audit-fixes\\backend;C:\\Users\\wzz\\Documents\\ChatGPT\\nesti工作区\\ExplainLab-audit-fixes\\knowledge-core\\src;C:\\Users\\wzz\\Documents\\ChatGPT\\nesti工作区\\ExplainLab-audit-fixes\\.venv\\Lib\\site-packages",
+      "PYTHONUTF8": "1",
+      "PYTHONDONTWRITEBYTECODE": "1",
+      "EXPLAINLAB_API_URL": "http://127.0.0.1:58050"
+    }
+  }
+}
