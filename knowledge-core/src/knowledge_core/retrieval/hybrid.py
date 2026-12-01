@@ -10,6 +10,7 @@ space_id=None 跨全部空间；限定空间时过滤，个人总知识库聚合
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from uuid import UUID
 
 from knowledge_core.domain.entities import KnowledgeItem, KnowledgeStatus
@@ -46,6 +47,8 @@ class HybridRetrievalService(RetrievalService):
         personal_space_id: str | None = None,
         k: int = RRF_K,
         candidate_multiplier: int = 3,
+        scoped_vector_query: Callable[[list[float], int, str | None], list[tuple[UUID, float]]]
+        | None = None,
     ) -> None:
         self._items = items
         self._fts = fts
@@ -54,6 +57,7 @@ class HybridRetrievalService(RetrievalService):
         self._personal_space_id = personal_space_id
         self._k = k
         self._multiplier = candidate_multiplier
+        self._scoped_vector_query = scoped_vector_query
 
     async def search(
         self,
@@ -77,7 +81,10 @@ class HybridRetrievalService(RetrievalService):
         if mode in ("hybrid", "vector") and self._embedder is not None:
             vectors = await self._embedder.embed([query])
             if vectors:
-                vec_hits = self._vectors.query(vectors[0], candidates)
+                if self._scoped_vector_query is None:
+                    vec_hits = self._vectors.query(vectors[0], candidates)
+                else:
+                    vec_hits = self._scoped_vector_query(vectors[0], candidates, space_id)
                 hits["vector"] = [i for i, _ in vec_hits]
                 raw["vector"] = dict(vec_hits)
 

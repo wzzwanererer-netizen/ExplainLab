@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from alembic import command
 from app.core.config import get_settings
 from app.db.session import create_engine_from_url
+from app.models import KnowledgeSpace
 from app.services.knowledge import SQLAlchemyKnowledgeRepository
 from app.services.retrieval import (
     RetrievalIndexer,
@@ -25,7 +26,7 @@ from app.services.retrieval import (
     probe_embed_capability,
     sync_index,
 )
-from knowledge_core.domain.entities import KnowledgeItem, SourceRef, SourceType
+from knowledge_core.domain.entities import KnowledgeItem, KnowledgeStatus, SourceRef, SourceType
 from knowledge_core.model_adapter import ModelAdapterError
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -181,6 +182,37 @@ async def test_build_retrieval_service_hybrid(session: Session) -> None:
     assert item.id in [r.item_id for r in results]
     top = next(r for r in results if r.item_id == item.id)
     assert "fts" in top.channels
+
+
+@pytest.mark.asyncio
+async def test_vector_candidates_are_scoped_before_top_k(session: Session) -> None:
+    personal = KnowledgeSpace(name="Personal", kind="personal")
+    project = KnowledgeSpace(name="Project", kind="project")
+    session.add_all([personal, project])
+    session.flush()
+    repo = SQLAlchemyKnowledgeRepository(session)
+    vectors = SQLiteVectorStore(session)
+    for index in range(5):
+        rival = repo.save(KnowledgeItem(title=f"Rival {index}", content="", space_id=project.id))
+        vectors.upsert(rival.id, [1.0, 0.0], "fake-embed")
+    archived = repo.save(
+        KnowledgeItem(
+            title="Archived", content="", space_id=personal.id, status=KnowledgeStatus.ARCHIVED
+        )
+    )
+    vectors.upsert(archived.id, [1.0, 0.0], "fake-embed")
+    legacy = repo.save(KnowledgeItem(title="Unassigned", content=""))
+    vectors.upsert(legacy.id, [0.8, 0.6], "fake-embed")
+    incompatible = repo.save(KnowledgeItem(title="Different dimension", content=""))
+    vectors.upsert(incompatible.id, [1.0, 0.0, 0.0], "different-embed")
+    session.commit()
+
+    service = build_retrieval_service(session, FakeEmbedder(), personal_space_id=personal.id)
+    results = await service.search("query", space_id=personal.id, mode="vector", limit=1)
+    assert [hit.item_id for hit in results] == [legacy.id]
+    assert [item_id for item_id, _ in vectors.query([1.0, 0.0], 20, space_id=personal.id)] == []
+    assert archived.id not in {item_id for item_id, _ in vectors.query([1.0, 0.0], 20)}
+    assert incompatible.id not in {item_id for item_id, _ in vectors.query([1.0, 0.0], 20)}
 
 
 @pytest.mark.asyncio
