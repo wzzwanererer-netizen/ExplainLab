@@ -246,11 +246,18 @@ def test_mcp_search_anti_pollution_guardrails_and_overrides() -> None:
             "channels": {"vector": 0.80},
         },
         {
+            "item_id": "k-mid-vec-ok",
+            "title": "中文口语检索中分命中",
+            "space_id": "sp-agy",
+            "status": "active",
+            "channels": {"vector": 0.47},
+        },
+        {
             "item_id": "k-low-vec",
             "title": "低相关凑数条目",
             "space_id": "sp-agy",
             "status": "active",
-            "channels": {"vector": 0.42},
+            "channels": {"vector": 0.32},
         },
     ]
 
@@ -297,8 +304,11 @@ def test_mcp_search_anti_pollution_guardrails_and_overrides() -> None:
         "k-good-vec",
         "k-good-fts",
         "k-latest-ok",
+        "k-mid-vec-ok",
     ]
-    assert payload["count"] == 3
+    assert payload["count"] == 4
+    assert payload["guardrails"]["draft_fallback_used"] is False
+    assert payload["guardrails"]["min_vector_score"] == 0.40
     assert payload["results"][0]["space_name"] == "Agent · Antigravity"
     assert payload["results"][1]["space_name"] == "个人总知识库"
     assert payload["results"][2]["space_name"] == "Latest Notes"
@@ -345,3 +355,77 @@ def test_mcp_search_anti_pollution_guardrails_and_overrides() -> None:
     assert open_resp is not None
     open_payload = json.loads(open_resp["result"]["content"][0]["text"])
     assert open_payload["count"] == len(raw_results)
+
+
+def test_mcp_search_draft_fallback_when_no_active_hits() -> None:
+    """当 active 零命中时，自动回退召回高质量非静音草稿，仍屏蔽 archived 与静音空间。"""
+    spaces_payload = [
+        {"id": "sp-dsh", "name": "Agent · DSH", "kind": "project"},
+        {"id": "sp-desk", "name": "文件夹 · 桌面", "kind": "project"},
+    ]
+    raw_results = [
+        {
+            "item_id": "k-dsh-draft-good",
+            "title": "CampusSafetyAgent 接手审计规则",
+            "space_id": "sp-dsh",
+            "status": "draft",
+            "channels": {"vector": 0.47},
+        },
+        {
+            "item_id": "k-dsh-draft-low",
+            "title": "低分无关草稿",
+            "space_id": "sp-dsh",
+            "status": "draft",
+            "channels": {"vector": 0.25},
+        },
+        {
+            "item_id": "k-dsh-archived",
+            "title": "已归档旧笔记",
+            "space_id": "sp-dsh",
+            "status": "archived",
+            "channels": {"vector": 0.90},
+        },
+        {
+            "item_id": "k-desk-draft",
+            "title": "桌面占位 zip",
+            "space_id": "sp-desk",
+            "status": "draft",
+            "channels": {"vector": 0.85},
+        },
+    ]
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/api/spaces":
+            return httpx.Response(200, json=spaces_payload)
+        if req.url.path == "/api/search":
+            return httpx.Response(
+                200,
+                json={
+                    "query": req.url.params["query"],
+                    "mode": "hybrid",
+                    "count": len(raw_results),
+                    "embed_capability": "supported",
+                    "results": raw_results,
+                },
+            )
+        return httpx.Response(404)
+
+    server = _make_server(handler)
+    resp = server.handle_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 30,
+            "method": "tools/call",
+            "params": {
+                "name": "explainlab_search_knowledge",
+                "arguments": {"query": "CampusSafetyAgent 接手后下一步该做什么"},
+            },
+        }
+    )
+    assert resp is not None
+    assert resp["result"]["isError"] is False
+    payload = json.loads(resp["result"]["content"][0]["text"])
+    assert [r["item_id"] for r in payload["results"]] == ["k-dsh-draft-good"]
+    assert payload["guardrails"]["draft_fallback_used"] is True
+    assert payload["guardrails"]["filtered_out"]["muted_space"] == 1
+    assert payload["guardrails"]["filtered_out"]["low_vector_score"] == 1

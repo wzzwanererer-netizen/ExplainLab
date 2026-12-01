@@ -30,7 +30,7 @@ SERVER_INFO = {
 }
 
 DEFAULT_API_URL = "http://127.0.0.1:8000"
-DEFAULT_MIN_VECTOR_SCORE = 0.55
+DEFAULT_MIN_VECTOR_SCORE = 0.40
 
 _MUTED_SPACE_PREFIXES = ("文件夹 ·", "folder ·")
 _MUTED_SPACE_ZH_KEYWORDS = ("测试", "沙箱", "临时")
@@ -120,7 +120,7 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "number",
                     "minimum": 0,
                     "maximum": 1,
-                    "description": "纯向量召回的最低相似度阈值，默认 0.55；低于阈值且全文未命中关键词的结果将被过滤",
+                    "description": "纯向量召回的最低相似度阈值，默认 0.40；低于阈值且全文未命中关键词的结果将被过滤",
                 },
             },
             "required": ["query"],
@@ -502,17 +502,18 @@ class ExplainLabMCPServer:
             "low_vector_score": 0,
         }
         kept: list[dict[str, Any]] = []
+        draft_candidates: list[dict[str, Any]] = []
 
         for hit in data["results"]:
             if not isinstance(hit, dict):
                 continue
 
             status = hit.get("status")
-            if status == "archived" or (
-                not include_drafts and status is not None and status != "active"
-            ):
+            if status == "archived":
                 filtered_out["draft_or_archived"] += 1
                 continue
+
+            is_draft = status is not None and status != "active"
 
             hit_space_id = hit.get("space_id")
             if hit_space_id is None:
@@ -540,9 +541,22 @@ class ExplainLabMCPServer:
 
             enriched = dict(hit)
             enriched["space_name"] = space_name
+
+            if is_draft and not include_drafts:
+                filtered_out["draft_or_archived"] += 1
+                if len(draft_candidates) < limit:
+                    draft_candidates.append(enriched)
+                continue
+
             kept.append(enriched)
             if len(kept) >= limit:
                 break
+
+        # 当 active 零命中且非静音/高质量草稿存在时，自动回退召回草稿，防止跨 Agent 共享记忆“搜了个寂寞”
+        draft_fallback_used = False
+        if not kept and draft_candidates and not include_drafts:
+            kept = draft_candidates[:limit]
+            draft_fallback_used = True
 
         result = dict(data)
         result["results"] = kept
@@ -551,6 +565,7 @@ class ExplainLabMCPServer:
             "include_drafts": include_drafts,
             "include_muted_spaces": include_muted_spaces,
             "min_vector_score": min_vector_score,
+            "draft_fallback_used": draft_fallback_used,
             "filtered_out": filtered_out,
         }
         return result
