@@ -19,6 +19,7 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -128,6 +129,16 @@ TOOLS: list[dict[str, Any]] = [
                 },
             },
             "required": ["query"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "explainlab_export_knowledge",
+        "description": "导出版本化记忆 ZIP。仅对副本脱敏，附 redaction-report.txt。输出路径不得已存在。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"output_path": {"type": "string", "description": "目标 ZIP 的绝对路径"}},
+            "required": ["output_path"],
             "additionalProperties": False,
         },
     },
@@ -410,6 +421,7 @@ class ExplainLabMCPServer:
         params: dict[str, Any] | None = None,
         json_body: dict[str, Any] | None = None,
         allow_not_found: bool = False,
+        binary: bool = False,
     ) -> tuple[int, Any]:
         try:
             resp = self._client.request(
@@ -443,7 +455,7 @@ class ExplainLabMCPServer:
 
         if resp.status_code == 204 or not resp.content:
             return resp.status_code, None
-        return resp.status_code, resp.json()
+        return resp.status_code, resp.content if binary else resp.json()
 
     def _ensure_agent_space(self, agent_name: str) -> dict[str, Any]:
         """按 Agent 名称查找或动态创建专属知识副库（如 'Agent · Cursor'）。"""
@@ -607,6 +619,20 @@ class ExplainLabMCPServer:
 
         if name == "explainlab_search_knowledge":
             return self._search_knowledge(args)
+
+        if name == "explainlab_export_knowledge":
+            path = Path(args["output_path"])
+            if not path.is_absolute() or path.suffix.lower() != ".zip":
+                raise ExplainLabBackendError("请提供 ZIP 文件的绝对路径。")
+            _, content = self._request("GET", "/api/memory/archive", binary=True)
+            try:
+                with path.open("xb") as archive:
+                    archive.write(content)
+            except FileExistsError as exc:
+                raise ExplainLabBackendError("目标 ZIP 已存在。") from exc
+            except OSError as exc:
+                raise ExplainLabBackendError("无法写入目标 ZIP。") from exc
+            return {"output_path": str(path), "size_bytes": len(content)}
 
         if name == "explainlab_list_knowledge":
             params = {}

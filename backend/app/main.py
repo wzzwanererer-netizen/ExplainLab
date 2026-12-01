@@ -29,6 +29,7 @@ from app.api.routes.import_export import router as import_export_router
 from app.api.routes.knowledge import router as knowledge_router
 from app.api.routes.links import router as links_router
 from app.api.routes.media import router as media_router
+from app.api.routes.memory import router as memory_router
 from app.api.routes.sandbox import router as sandbox_router
 from app.api.routes.search import router as search_router
 from app.api.routes.settings import router as settings_router
@@ -198,6 +199,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(attachments_router, prefix="/api")
     application.include_router(knowledge_router, prefix="/api")
     application.include_router(media_router, prefix="/api")
+    application.include_router(memory_router, prefix="/api")
     application.include_router(sandbox_router, prefix="/api")
     application.include_router(governance_router, prefix="/api")
     application.include_router(search_router, prefix="/api")
