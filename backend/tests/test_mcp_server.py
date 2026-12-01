@@ -247,11 +247,11 @@ def test_mcp_search_anti_pollution_guardrails_and_overrides() -> None:
             "channels": {"vector": 0.80},
         },
         {
-            "item_id": "k-mid-vec-ok",
+            "item_id": "k-mid-vector",
             "title": "中文口语检索中分命中",
             "space_id": "sp-agy",
             "status": "active",
-            "channels": {"vector": 0.47},
+            "channels": {"vector": 0.50},
         },
         {
             "item_id": "k-low-vec",
@@ -301,22 +301,22 @@ def test_mcp_search_anti_pollution_guardrails_and_overrides() -> None:
     assert resp is not None
     assert resp["result"]["isError"] is False
     payload = json.loads(resp["result"]["content"][0]["text"])
+    assert payload["guardrails"]["min_vector_score"] == 0.55
+    assert "k-mid-vector" not in {r["item_id"] for r in payload["results"]}
     assert [r["item_id"] for r in payload["results"]] == [
         "k-good-vec",
         "k-good-fts",
         "k-latest-ok",
-        "k-mid-vec-ok",
     ]
-    assert payload["count"] == 4
+    assert payload["count"] == 3
     assert payload["guardrails"]["draft_fallback_used"] is False
-    assert payload["guardrails"]["min_vector_score"] == 0.40
     assert payload["results"][0]["space_name"] == "Agent · Antigravity"
     assert payload["results"][1]["space_name"] == "个人总知识库"
     assert payload["results"][2]["space_name"] == "Latest Notes"
     assert payload["guardrails"]["filtered_out"] == {
         "draft_or_archived": 1,
         "muted_space": 2,
-        "low_vector_score": 1,
+        "low_vector_score": 2,
     }
 
     # 2. 显式指定测试空间 space_id 时，不被静音过滤
@@ -369,7 +369,7 @@ def test_mcp_search_drafts_require_explicit_opt_in() -> None:
             "title": "CampusSafetyAgent 接手审计规则",
             "space_id": "sp-dsh",
             "status": "draft",
-            "channels": {"vector": 0.47},
+            "channels": {"vector": 0.65},
         },
         {
             "item_id": "k-dsh-draft-low",

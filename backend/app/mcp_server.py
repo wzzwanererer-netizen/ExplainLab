@@ -30,7 +30,7 @@ SERVER_INFO = {
 }
 
 DEFAULT_API_URL = "http://127.0.0.1:8000"
-DEFAULT_MIN_VECTOR_SCORE = 0.40
+DEFAULT_MIN_VECTOR_SCORE = 0.55
 
 _MUTED_SPACE_PREFIXES = ("文件夹 ·", "folder ·")
 _MUTED_SPACE_ZH_KEYWORDS = ("测试", "沙箱", "临时")
@@ -120,7 +120,10 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "number",
                     "minimum": 0,
                     "maximum": 1,
-                    "description": "纯向量召回的最低相似度阈值，默认 0.40；低于阈值且全文未命中关键词的结果将被过滤",
+                    "description": (
+                        f"纯向量召回的最低相似度阈值，默认 {DEFAULT_MIN_VECTOR_SCORE:.2f}；"
+                        "低于阈值且全文未命中关键词的结果将被过滤"
+                    ),
                 },
             },
             "required": ["query"],
